@@ -1,61 +1,149 @@
-.title .title-copy { min-width: 0; }
-.title h1 { overflow-wrap: anywhere; hyphens: auto; }
+.title.title-street {
+  --gutter: max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right), (100% - 74rem) / 2);
+  --ui-action: var(--lw-brass);
+  min-height: 100svh;
+  background: var(--lw-night);
+  padding: 0 0 max(3rem, env(safe-area-inset-bottom));
+  max-width: none;
+  color: var(--lw-linen);
+}
+.title-street > :not(.title-hero) { margin-inline: var(--gutter); }
+.title .title-hero {
+  display: grid;
+  isolation: isolate;
+  position: relative;
+  grid-template-columns: minmax(0, 44%) 1fr;
+  grid-template-areas: "sign sign" "copy ." "entry .";
+  grid-template-rows: auto 1fr auto;
+  gap: 1.25rem;
+  min-height: clamp(36rem, 80svh, 48rem);
+  padding: max(1.25rem, env(safe-area-inset-top)) var(--gutter) clamp(2rem, 9svh, 6rem);
+}
+.title .title-copy { grid-area: copy; align-self: end; min-width: 0; }
+.title .title-entry { grid-area: entry; min-width: 0; }
+.title .title-copy h1 { max-width: 16ch; margin-bottom: .35em; color: var(--lw-linen); font-size: clamp(2.5rem, 4vw, 3.5rem); line-height: 1.07; overflow-wrap: anywhere; text-wrap: balance; }
+.title .title-copy .lede { max-width: 36ch; margin: 0; font-size: 1.15rem; line-height: 1.4; text-wrap: pretty; }
+.title-sign-row { grid-area: sign; display: flex; align-items: center; justify-content: space-between; gap: .25rem 1rem; flex-wrap: wrap; }
+.title-sign { display: inline-flex; align-items: center; gap: .5em; color: var(--lw-linen); font: 1.35rem var(--font-sign); }
+.title-sign::before {
+  content: "";
+  width: 1em;
+  height: 1.45em;
+  background: var(--lw-brass);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 34'%3E%3Cpath fill='none' stroke='black' stroke-width='2' d='M9 6V4a3 3 0 016 0v2M4 12l2 14h12l2-14M5 29h14'/%3E%3Cpath d='M1 9l11-5 11 5v2H1zM12 13q-7 11 0 11t0-11M9 30h6l-3 4z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.title-christmas { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; color: var(--lw-linen); font-size: .94rem; cursor: pointer; }
+.title-christmas input { margin: 0; width: 1.06rem; height: 1.06rem; accent-color: var(--lw-brass); }
+.title .first-season { display: grid; justify-items: start; gap: .25rem; }
+.title .first-season p { margin: 0; }
+.title .first-season .first-kicker { font-size: 1rem; color: var(--lw-brass); }
+.title .first-season .btn { border-radius: 6px; max-width: 100%; box-shadow: none; }
+.title .first-season .btn-primary { margin-block: .25rem; }
+.title .first-season .btn-primary:enabled { color: var(--lw-night); }
+.title .first-season .btn-primary:disabled { color: var(--lw-linen); cursor: progress; }
+.title .first-season .btn-quiet, .short-visits .btn { min-height: 44px; padding: .25rem 0; }
+.title .first-season .btn-quiet { color: var(--lw-linen); font-size: 1rem; text-decoration-color: var(--ui-edge); text-underline-offset: .32em; }
+.title .first-season .btn-quiet:hover { text-decoration-color: var(--lw-brass); }
+.title .first-season p, .title .street p { overflow-wrap: anywhere; }
+.title .how p { max-width: 70ch; }
+
+/* The illustration arrives after the controls. Both states occupy the same frame. */
+.title-miniature { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.title-scene, .title-illustration-placeholder { width: 100%; height: 100%; }
+.title-illustration-placeholder { background: radial-gradient(ellipse at 78% 38%, var(--lw-walnut), var(--lw-night) 60%); }
+.title-scene__street, .title-scene__street img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 61% 45%; }
+.title-scene__street::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, var(--lw-night) 1%, color-mix(in srgb, var(--lw-night) 86%, transparent) 32%, transparent 64%),
+    linear-gradient(to bottom, var(--lw-night), transparent 22%);
+}
+.title-scene__clem { position: absolute; width: min(46%, 44rem); bottom: -2%; left: 79%; transform: translateX(-50%); }
+.title-scene::after { content: ""; position: absolute; inset: 66% 0 0; background: linear-gradient(to top, var(--lw-night) 4%, transparent); }
+.title-scene__paper {
+  position: absolute;
+  z-index: 1;
+  width: min(22%, 42svh, 21rem);
+  top: 51%;
+  left: 56%;
+  transform: translate(-50%, -50%);
+}
+.title-scene__proof {
+  aspect-ratio: 4 / 5;
+  transform: rotate(-6deg);
+  padding: clamp(4px, .55vw, 10px);
+  background: var(--lw-linen);
+  box-shadow: 0 18px 40px -12px rgb(0 0 0 / .55);
+}
+.title-scene__proof > .designed-artwork__print { width: 100%; height: 100%; }
+.title-scene__proof::before {
+  content: "";
+  position: absolute;
+  inset: -3% 31% auto;
+  height: 7%;
+  background: color-mix(in srgb, var(--lw-linen) 72%, transparent);
+  transform: rotate(4deg);
+  clip-path: polygon(0 0, 100% 0, 98% 30%, 100% 45%, 98% 55%, 100% 80%, 99% 100%, 1% 100%, 2% 78%, 0 57%, 2% 42%);
+}
+.opening-ticket { display: block; color: var(--lw-walnut); font-family: var(--font-body); filter: drop-shadow(1px 4px 3px rgb(0 0 0 / .38)); }
+.title-scene .opening-ticket { position: absolute; width: 80%; left: 60%; top: 96%; transform: translate(-50%, -50%) rotate(7deg); }
+
+@media (max-width: 900px) and (min-height: 500px), (max-width: 599px) {
+  .title.title-street { --gutter: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right), (100% - 36rem) / 2); }
+  .title .title-hero {
+    --scene-height: clamp(160px, min(83vw, 41svh), 480px);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "sign" "scene" "copy" "entry";
+    grid-template-rows: auto calc(var(--scene-height) - 64px) auto auto;
+    gap: .85rem;
+    min-height: auto;
+    padding: env(safe-area-inset-top) 0 1rem;
+  }
+  .title-hero > :not(.title-miniature) { margin-inline: var(--gutter); }
+  .title-sign-row { align-self: start; padding-top: .45rem; }
+  .title-sign { font-size: 1.13rem; }
+  .title .title-copy h1 { max-width: 18ch; font-size: clamp(1.95rem, 8.1vw, 2.44rem); }
+  .title .title-copy .lede { max-width: 42ch; font-size: 1.0625rem; }
+  .title-miniature { grid-area: scene; inset: -64px 0 -32px; }
+  .title-scene__street::after { background: linear-gradient(to bottom, var(--lw-night), color-mix(in srgb, var(--lw-night) 75%, transparent) 11%, transparent 33%); }
+  .title-scene__street img { object-position: 49% 64%; }
+  .title-scene__clem { width: min(69%, var(--scene-height)); left: 75%; bottom: -3%; }
+  .title-scene::after { inset-block-start: 69%; }
+  .title-scene__paper { width: min(36%, 21svh); top: 52%; left: 26%; }
+  .title-scene .opening-ticket { width: 90%; }
+  .title .first-season { justify-items: stretch; gap: 0; }
+  .title .first-season .btn-primary { width: 100%; }
+}
+@media (max-width: 600px) and (max-height: 680px) {
+  .title .title-hero { --scene-height: min(63vw, 36svh); gap: .5rem; padding-bottom: .25rem; }
+  .title .title-sign-row { padding-top: 0; }
+  .title-scene__paper { width: min(33%, 18svh); }
+  .title .title-copy h1 { font-size: 1.85rem; margin-bottom: .24em; }
+  .title .title-copy .lede { font-size: 1rem; }
+  .title .first-season .btn-primary { min-height: 48px; padding-block: .45rem; }
+}
+@media (min-width: 600px) and (max-height: 499px) {
+  .title .title-hero { min-height: 100svh; padding-block: env(safe-area-inset-top) 1rem; gap: .5rem; }
+  .title .title-copy h1 { font-size: clamp(1.75rem, 4vw, 2.25rem); }
+  .title .title-copy .lede { font-size: 1rem; }
+  .title-scene__clem { width: min(44%, 95svh); }
+}
+
 .title .street-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .title .street { min-width: 0; }
 .title .street-event { color: inherit; font-weight: 600; margin-block: .4rem .75rem; }
 .title .street-challenges { margin-top: .5rem; border-top: 1px solid var(--ui-edge); }
 .title .street-challenges > summary { min-height: 44px; padding-block: .65rem; cursor: pointer; font-size: .9rem; }
 .title .street-challenges p { margin-bottom: .5rem; }
-.title .first-season .btn { max-width: 100%; }
-.title .first-season p, .title .street p { overflow-wrap: anywhere; }
-.title .how p { max-width: 70ch; }
-.title-miniature { min-width: 0; container-type: inline-size; }
-.title .title-miniature .hero-world { position: relative; aspect-ratio: 12 / 7; }
-.title .title-miniature .hero-world > svg { position: absolute; inset: 0; height: 100%; }
-.title-illustration-placeholder { display: grid; place-content: center; gap: .5rem; text-align: center; color: var(--ui-paper); background: var(--ui-deep); }
-.title-illustration-placeholder > span { font: 1.5rem var(--font-sign); }
-.title-illustration-placeholder > small { line-height: 1.4; color: var(--ui-muted); }
-@container (max-width: 639px) {
-  .title .title-miniature .hero-world { aspect-ratio: 100 / 74; }
-}
-@media (max-width: 900px) {
-  .title .title-hero > .hero-world { order: 0; }
-}
-
-/* A commission on the table, with its street beyond the window. */
-.title .title-hero { gap: clamp(1.5rem, 4vw, 3.5rem); }
-.title .title-sign { margin-bottom: 1rem; }
-.title h1 { max-width: 14ch; hyphens: none; font-size: clamp(2.3rem, 4.5vw, 3.8rem); line-height: 1.08; }
-.title .lede { max-width: 36ch; line-height: 1.55; }
-.title .first-season { background: transparent; border: 0; padding: 0; margin-top: 1.5rem; }
-.title .first-season p { margin-bottom: .65rem; }
-.title-scene, .title-illustration-placeholder { aspect-ratio: 1.15; border: 1px solid #836b4b; border-radius: 5px; overflow: hidden; background: #423326; }
-.title-scene { display: grid; grid-template-rows: 48% 52%; box-shadow: 0 18px 50px #0005; }
-.title-scene__street { position: relative; overflow: hidden; border: 9px solid #4c3828; border-bottom-width: 12px; }
-.title-scene__street img { width: 100%; height: 100%; object-fit: cover; object-position: center 58%; display: block; }
-.title-scene__street span { position: absolute; bottom: .6rem; left: .7rem; padding: .2rem .5rem; color: #f5e8cd; background: #2e2923d9; font-size: .72rem; letter-spacing: .07em; text-transform: uppercase; }
-.title-scene__desk { position: relative; background: repeating-linear-gradient(4deg, #78513a, #78513a 2px, #805a40 3px, #805a40 27px); }
-.title-scene__proof { position: absolute; width: 46%; top: -18%; left: 8%; transform: rotate(-5deg); padding: 2%; background: #eee2c5; box-shadow: 0 5px 14px #24181080; }
-.title-scene__proof svg { display: block; width: 100%; }
-.title-scene__note { position: absolute; top: 25%; left: 58%; color: #faeed6; display: grid; gap: .35rem; }
-.title-scene__note span { text-transform: none; letter-spacing: normal; font-size: 12px; }
-.title-scene__note strong { font: clamp(16px, 2vw, 24px)/1.2 var(--font-sign); }
-.title-scene__note small { max-width: 12ch; line-height: 1.3; }
-.title-scene__clem { position: absolute; right: -2%; bottom: -11%; width: 25%; filter: drop-shadow(0 4px 5px #24181099); }
 .title-drawer { margin-top: .75rem; border-top: 1px solid var(--ui-edge); }
 .title-drawer > summary { cursor: pointer; min-height: 3.5rem; padding: .8rem .15rem; display: flex; align-items: baseline; gap: .75rem; flex-wrap: wrap; color: var(--ui-paper); }
 .title-drawer > summary::before { content: '+'; color: var(--lamp-soft); font-size: 1.25rem; }
 .title-drawer[open] > summary::before { content: '−'; }
 .title-drawer > summary span, .title-drawer > summary h2 { font: 1.15rem var(--font-sign); margin: 0; }
-.title-drawer > summary small { color: var(--ui-muted); }
+.title-drawer > summary small { color: var(--ui-muted); font-size: .88rem; }
 .title-drawer .saved { margin-top: .5rem; }
+.short-visits ul { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; list-style: none; padding: 0 .15rem .5rem; margin: 0; }
+.short-visits li { min-width: 0; }
+.short-visits li > span { display: block; padding-bottom: .5rem; max-width: 35ch; font-size: .94rem; color: var(--ui-muted); }
 .title .title-foot { margin-top: 1.5rem; }
-@media (max-width: 900px) {
-  .title .title-hero { gap: 1.5rem; }
-  .title-miniature { order: 0; }
-  .title-scene, .title-illustration-placeholder { aspect-ratio: 1.35; }
-}
-@media (max-width: 480px) {
-  .title-scene__note strong { font-size: 16px; }
-  .title-scene__note small { display: none; }
-}

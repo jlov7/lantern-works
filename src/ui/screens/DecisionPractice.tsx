@@ -115,6 +115,8 @@ export default function DecisionPractice() {
       <h1>What will you protect?</h1>
       <p>Pick a studio principle, then try two ways through the same morning.</p>
     </header>
+    <a className="btn btn-quiet" href="?practice=decision&amp;case=one-more">One more run · Three quick decisions</a>
+    <a className="btn btn-quiet" href="?practice=decision&amp;case=two-promises">Play Saoirse and Lorna’s bookings</a>
     <form className="practice-settings" onSubmit={showChallenge}>
       <label>Studio principle
         <select value={settings.priority} onChange={event => setSettings({ ...settings, priority: practicePriority.parse(event.target.value) })}>

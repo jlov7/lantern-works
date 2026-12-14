@@ -1,4 +1,4 @@
-.portfolio { --portfolio-line: #b9ad99; margin-block: 1.5rem; border: 1px solid var(--portfolio-line); padding: clamp(.9rem, 2.5vw, 1.6rem); color: var(--ink); background: var(--paper); border-radius: 5px; }
+.portfolio { overflow-wrap: anywhere; --portfolio-line: #b9ad99; margin-block: 1.5rem; border: 1px solid var(--portfolio-line); padding: clamp(.9rem, 2.5vw, 1.6rem); color: var(--ink); background: var(--paper); border-radius: 5px; }
 .portfolio-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 1rem; margin-bottom: 1.25rem; }
 .portfolio-heading > div { min-width: 0; flex: 1 1 12rem; }
 .portfolio-heading h2 { margin: .3rem 0 0; max-width: 26ch; }
@@ -43,9 +43,9 @@
 .end-disclosure .gazette, .end-disclosure .end-debrief, .end-disclosure .end-scrapbook, .end-disclosure .end-stamps { margin-block: .5rem; }
 .end-rewind { scroll-margin-top: 1rem; }
 @media (max-width: 560px) {
-  .portfolio-selected { grid-template-columns: 1fr; gap: 1rem; }
+  .portfolio-selected { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .portfolio-piece { width: 100%; max-width: 350px; margin-inline: auto; box-sizing: border-box; }
-  .portfolio-record h3 { font-size: 1.65rem; }
+  .portfolio-record h3 { font-size: clamp(1.25rem, 7vw, 1.65rem); hyphens: auto; }
   .portfolio-record dl { display: grid; grid-template-columns: 1fr; gap: .8rem; }
   .portfolio-record dl > div { margin: 0; }
   .portfolio-count { font-size: 1rem; }

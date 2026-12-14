@@ -77,8 +77,8 @@ function figureBuilder() {
 }
 
 function figureGeometry(figures: Map<string, FigureGeometry>, look: PersonLook, working: boolean, customer: boolean, clem: boolean) {
-  const { shirt, skin, hair, style, broad, apron, beard, scarf, glasses } = look;
-  const key = JSON.stringify([shirt, skin, hair, style, broad, apron, beard, scarf, glasses, working, customer, clem]);
+  const { shirt, skin, hair, style, broad, apron, beard, scarf, glasses, jacket } = look;
+  const key = JSON.stringify([shirt, skin, hair, style, broad, apron, beard, scarf, glasses, jacket, working, customer, clem]);
   const cached = figures.get(key);
   if (cached) return cached;
 
@@ -92,29 +92,48 @@ function figureGeometry(figures: Map<string, FigureGeometry>, look: PersonLook, 
     block(customer && shirt === 'cream' ? 'green' : 'cream', [0, .098, -.137], [.30, .52, .025], [.035, 0, 0]);
     block(customer && shirt === 'cream' ? 'greenLight' : 'timber', [0, .042, -.155], [.22, .12, .019]);
   }
+  if (jacket === 'track') {
+    block('cream', [0, .17, -.129], [.014, .59, .04], [-.031, 0, 0]);
+    for (const side of [-1, 1]) block('cream', [side * .129, .443, -.1], [.025, .132, .056], [0, -side * .27, side * .99]);
+  }
+  if (jacket === 'hood') {
+    oval('brass', [0, .395, .12], [.18, .13, .105]);
+    for (const side of [-1, 1]) block('cream', [side * .055, .38, -.137], [.012, .17, .034], [0, 0, side * .08]);
+    block('terra', [0, .026, -.12], [.24, .105, .031]);
+  }
+  if (jacket === 'wrap') {
+    add(new CylinderGeometry(.086, .016, .226, 8), 'cream', [0, .389, -.143], [1, 1, .35], [.052, 0, 0]);
+    for (const side of [-1, 1]) block('terra', [side * .054, .357, -.132], [.046, .305, .054], [.12, side * .085, -side * .42]);
+  }
   if (scarf) oval('terra', [0, .49, -.098], [.138, .062, .082]);
   add(new CylinderGeometry(.044, .06, .13, 8), skin, [0, .568, -.013], [1, 1, 1]);
 
   const head = (y: number, z: number): Point => [0, HEAD_Y + y, z];
   add(profile([[0, -.118], [.052, -.112], [.080, -.076], [.099, -.014], [.097, .042], [.08, .088], [.043, .109], [0, .113]]),
     skin, head(0, 0), [1, 1, .91]);
-  add(new SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, Math.PI * .52),
-    hair, head(.008, .01), [.104, .112, .093], [.18, 0, 0]);
+  // Match the head's facet angles so skin cannot break through the hairline.
+  add(profile([[.108, -.02], [.109, .008], [.093, .06], [.06, .087], [0, .096]]),
+    hair, head(.033, .003), [1, 1, .943], [.31, 0, 0]);
+  if (jacket === 'hood') oval('hair', head(.077, -.048), [.113, .049, .083], [0, 0, -.28]);
+  if (jacket === 'wrap') {
+    for (const side of [-1, 1]) oval(hair, [side * .081, HEAD_Y + .044, .022], [.04, .079, .089]);
+  }
   oval(skin, head(-.018, -.088), [.021, .025, .030]);
-  block('edge', head(-.061, -.077), [.035, .007, .012]);
+  if (!beard) block('edge', head(-.061, -.077), [.03, .006, .009]);
   for (const side of [-1, 1]) {
     oval(skin, [side * .095, HEAD_Y - .017, .003], [.018, .027, .021]);
-    block('iron', [side * .04, HEAD_Y + .011, -.082], [.014, .011, .009], [0, side * -.26, 0]);
+    block('iron', [side * .04, HEAD_Y + .009, -.079], [.016, .014, .017], [0, side * -.26, 0]);
     if (glasses) add(new TorusGeometry(.034, .004, 4, 8), 'brass', [side * .04, HEAD_Y + .011, -.09], [1, .82, 1]);
     if (clem) block('edge', [side * .084, .235, -.149], [.046, .37, .022], [0, 0, side * .16]);
   }
   if (glasses) block('brass', head(.014, -.098), [.024, .007, .009]);
   if (style === 'long') oval(hair, head(-.061, .07), [.102, .162, .059]);
-  if (style === 'bun') oval(hair, head(.075, .104), [.063, .060, .064]);
+  if (style === 'bun') oval(hair, head(.116, .085), [.071, .067, .072]);
   if (style === 'cap') {
-    oval('edge', head(.084, -.036), [.147, .015, .124]);
-    oval('timber', head(.085, .016), [.112, .056, .098]);
-    block('blue', head(.087, -.085), [.113, .018, .014]);
+    oval(jacket === 'track' ? 'rug' : 'edge', head(.084, -.036), [.147, .015, .124]);
+    add(profile([[.112, .073], [.109, .108], [.086, .134], [0, .145]]),
+      jacket === 'track' ? 'terra' : 'timber', head(0, .003), [1, 1, .995]);
+    block('brass', head(.105, -.104), [.04, .024, .012]);
   }
   if (beard) oval(beard, head(-.072, -.049), [.077, .066, .072]);
   if (customer && clem) block('edge', [.18, .33, -.43], [.4, .04, .3], [.3, 0, .1]);

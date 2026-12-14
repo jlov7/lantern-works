@@ -9,6 +9,7 @@ const KEY_RUNS = 'lantern.runs.v1';
 const KEY_CURRENT = 'lantern.current.v1';
 const KEY_STAMPS = 'lantern.stamps.v1';
 const KEY_PREFS = 'lantern.prefs.v1';
+export const workingDraftKey = (id: string): string => `lantern.drafts.v1:${id}`;
 
 function read(key: string): unknown {
   try {
@@ -34,13 +35,15 @@ function write(key: string, value: unknown): boolean {
  * later build, or the player, can still recover them. They are never silently dropped.
  */
 function readRuns(): { runs: SavedRun[]; kept: unknown[]; readable: boolean; duplicates?: boolean } {
-  let raw: unknown;
   try {
-    const value = localStorage.getItem(KEY_RUNS);
-    raw = value === null ? [] : JSON.parse(value);
+    return decodeRuns(localStorage.getItem(KEY_RUNS));
   } catch {
     return { runs: [], kept: [], readable: false };
   }
+}
+
+function decodeRuns(value: string | null): ReturnType<typeof readRuns> {
+  const raw: unknown = value === null ? [] : JSON.parse(value);
   if (!Array.isArray(raw)) return { runs: [], kept: [], readable: false };
   const runs: SavedRun[] = [];
   const kept: unknown[] = [];
@@ -67,6 +70,28 @@ const lastSeen = new Map<string, string>();
 
 const isPrefix = (a: SavedRun['commands'], b: SavedRun['commands']): boolean => a.length <= b.length && JSON.stringify(a) === JSON.stringify(b.slice(0, a.length));
 
+function matchesSavedTape(stored: SavedRun | undefined, state: CompanyState, allowLater: boolean): boolean {
+  if (!stored || stored.rules !== state.rulesVersion) return false;
+  if (!allowLater && stored.commands.length !== state.commands.length) return false;
+  const snapshot = savedRunSchema.safeParse({ ...stored, config: state.config, commands: state.commands });
+  return snapshot.success && JSON.stringify(stored.config) === JSON.stringify(snapshot.data.config) && isPrefix(snapshot.data.commands, stored.commands);
+}
+
+/** A saved season can have advanced, but it must still contain the evening the player is looking at. */
+export const hasSavedEvening = (id: string, state: CompanyState): boolean => matchesSavedTape(loadRuns().find(run => run.id === id), state, true);
+
+let draftPosition: { raw: string | null; id: string; state: CompanyState; matches: boolean } | undefined;
+
+/** An editor can write its local draft only at the current saved position. */
+export function hasSavedPosition(id: string, state: CompanyState): boolean {
+  // Every edit reads storage. Reparse only when the bytes or the editor's position change.
+  const raw = localStorage.getItem(KEY_RUNS);
+  if (draftPosition?.raw === raw && draftPosition.id === id && draftPosition.state === state) return draftPosition.matches;
+  const matches = matchesSavedTape(decodeRuns(raw).runs.find(run => run.id === id), state, false);
+  draftPosition = { raw, id, state, matches };
+  return matches;
+}
+
 export type SaveResult = 'saved' | 'stale' | 'unavailable';
 
 /**
@@ -84,6 +109,8 @@ export function trySaveRun(run: SavedRun): SaveResult {
   if (!readable) return 'unavailable';
   const stored = runs.find((r) => r.id === run.id);
   if (stored && JSON.stringify([stored.rules, stored.config]) !== JSON.stringify([run.rules, run.config])) return 'stale';
+  // A tab still at the same counter can book without sending the other tab back there on reload.
+  if (stored?.fullStudio && !run.fullStudio) run.fullStudio = true;
   // Opening an unchanged season observes it for Undo without rewriting its timestamp or raw history.
   if (!duplicates && stored && JSON.stringify({ ...stored, savedAt: run.savedAt }) === JSON.stringify(run)) {
     lastSeen.set(run.id, JSON.stringify(stored.commands));
@@ -115,7 +142,10 @@ export function deleteRun(id: string, expected?: SavedRun): boolean {
     runs.filter((r) => r.id !== id),
     kept,
   );
-  if (ok) lastSeen.delete(id);
+  if (ok) {
+    lastSeen.delete(id);
+    try { localStorage.removeItem(workingDraftKey(id)); } catch { /* The season itself is already removed. */ }
+  }
   return ok;
 }
 
@@ -163,6 +193,7 @@ export interface Prefs {
   sound: boolean;
   motion: 'system' | 'reduce' | 'full';
   studioView?: 'miniature' | 'illustrated';
+  christmas?: boolean;
 }
 
 /** Fired on window whenever the settings are saved, so open screens can follow them. */
@@ -170,10 +201,10 @@ export const PREFS_EVENT = 'lantern:prefs';
 
 /** Reads settings, including the older { speed: 1 | 3, sound } shape (3x becomes the nearest new speed, 4x). */
 export function loadPrefs(): Prefs {
-  const v = read(KEY_PREFS) as { speed?: unknown; sound?: unknown; motion?: unknown; studioView?: unknown } | null;
+  const v = read(KEY_PREFS) as { speed?: unknown; sound?: unknown; motion?: unknown; studioView?: unknown; christmas?: unknown } | null;
   const speed = v?.speed === 3 ? 4 : v?.speed === 0.5 || v?.speed === 2 || v?.speed === 4 ? v.speed : 1;
   const motion = v?.motion === 'reduce' || v?.motion === 'full' ? v.motion : 'system';
-  return { speed, sound: v?.sound === true, motion, ...(v?.studioView === 'miniature' || v?.studioView === 'illustrated' ? { studioView: v.studioView } : {}) };
+  return { speed, sound: v?.sound === true, motion, ...(v?.studioView === 'miniature' || v?.studioView === 'illustrated' ? { studioView: v.studioView } : {}), ...(v?.christmas === true ? { christmas: true } : {}) };
 }
 
 export function savePrefs(p: Prefs): void {

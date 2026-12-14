@@ -19,6 +19,7 @@ const TYPES: Record<string, string> = {
   '.json': 'application/json',
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
+  '.webp': 'image/webp',
   '.woff': 'font/woff',
 };
 
@@ -55,7 +56,8 @@ test('the build plays from a subpath, and offline after the first visit', async 
     const illustration = await page.evaluate(async () => {
       const { files } = await fetch('asset-manifest.json').then(response => response.json()) as { files: string[] };
       const deferred = files.filter(file => /\/(TitleScene|MiniatureWorld|MiniatureCanvas|StudioHandbook|ReplayBackup)-.*\.js$/.test(file));
-      return { files: deferred, cached: await Promise.all(deferred.map(async file => !!await caches.match(new URL(file, location.href).href))) };
+      const painted = files.filter(file => /\/(dance-class|anniversary-wave|yara|customers-\w+)-.*\.webp$/.test(file));
+      return { painted, files: deferred, cached: await Promise.all(deferred.map(async file => !!await caches.match(new URL(file, location.href).href))) };
     });
     for (const name of ['TitleScene', 'MiniatureWorld', 'MiniatureCanvas', 'StudioHandbook', 'ReplayBackup']) expect(illustration.files.some(file => file.includes(`/${name}-`))).toBe(true);
     expect(illustration.cached.every(Boolean)).toBe(true);
@@ -70,6 +72,17 @@ test('the build plays from a subpath, and offline after the first visit', async 
       fetch('manifest.webmanifest').then(response => response.status),
       fetch('apple-touch-icon.png').then(response => response.status),
     ]))).toEqual([200, 200]);
+    // These paintings belong to later orders. They must be readable without a previous visit to either scene.
+    for (const name of ['dance-class', 'anniversary-wave', 'yara', 'customers-street', 'customers-market', 'customers-shops', 'customers-craft', 'customers-square', 'customers-lane']) {
+      expect(illustration.painted.some(file => file.includes(`/${name}-`))).toBe(true);
+    }
+    await page.evaluate(async files => {
+      for (const file of files) {
+        const image = new Image();
+        image.src = file;
+        await image.decode();
+      }
+    }, illustration.painted);
     await expect(page.locator('.title-scene__proof > svg')).toBeVisible();
     await page.locator('.how > summary').click();
     await page.getByRole('button', { name: 'Studio handbook', exact: true }).click();

@@ -12,6 +12,7 @@ import { applyCommand, createRun, replay } from '../../engine/sim';
 import type { Command, CompanyState, Request } from '../../engine/types';
 import { castName } from '../format';
 import { lostSoFar, lostSoFarSteps } from '../../ai/debrief';
+import festival from '../../../test-fixtures/replays/festival-season1.json';
 import observed from './fixtures/careful-maker-day.json';
 import { makerChoices } from './makers';
 import { computeMorningPlan, hydrateQueue, hydrateSame, morningPlanKey, morningPlanSteps, startMorningPlan, type MorningPlanOptions, type MorningPlanRequest, type MorningPlanResponse, type PlannerWorker } from './morningPlan';
@@ -61,7 +62,19 @@ function assertParity(state: CompanyState, selected: string | null) {
     const estimate = forecasts.get(focused.id) ?? null;
     const counter = focused.status === 'waiting' && counterFor(state, focused) !== null;
     const risky = focused.status === 'waiting' && estimate !== null && !fits(estimate);
-    expect(plan.selectedTicket).toEqual({ id: focused.id, work: focused.status === 'waiting' && estimate !== null ? plannedWork(state, focused.id, counter) : null, tight: focused.status === 'waiting' && estimate !== null && !risky && !fitsWithRedo(state, focused.id, counter), fix: risky ? fitsWith(state, focused.id, counter) : null, makers: counter ? null : makerChoices(state, focused) });
+    const { rescue, redoChanges, ...ticket } = plan.selectedTicket!;
+    const routes = ticket.makers?.filter(m => m.fits).map(m => m.id);
+    const candidates = routes?.length ? routes : estimate && fits(estimate) ? [undefined] : [];
+    const before = new Set(atRiskIfRedone(state).map(row => row.jobId));
+    const expectedChanges = fits(expected.baseline) ? candidates.flatMap(maker => {
+      const result = applyCommand(state, { type: 'accept', requestId: focused.id, ...(counter && { counter: true as const }), ...(maker && { maker }) });
+      if (result.error) return [];
+      const after = new Set(atRiskIfRedone(result.state).map(row => row.jobId));
+      return state.jobs.filter(job => before.has(job.id) !== after.has(job.id))
+        .map(job => ({ jobId: job.id, maker, onTime: before.has(job.id) }));
+    }) : [];
+    expect(redoChanges).toEqual(expectedChanges);
+    expect(ticket).toEqual({ id: focused.id, work: focused.status === 'waiting' && estimate !== null ? plannedWork(state, focused.id, counter) : null, tight: focused.status === 'waiting' && estimate !== null && !risky && !fitsWithRedo(state, focused.id, counter), fix: risky && !rescue ? fitsWith(state, focused.id, counter) : null, makers: counter ? null : makerChoices(state, focused) });
   } else expect(plan.selectedTicket).toBeNull();
   const ids = takeableInTurn(state);
   const waiting = windowRequests(state).filter(request => request.status === 'waiting');
@@ -195,6 +208,42 @@ describe('morning planner parity', () => {
     expect(state.patterns).toHaveLength(1);
     assertParity(state, null);
   });
+
+  it.each([RULES.version, festival.rules])('shows the swap in spare time without reading a roll or booking Rosa in %s', version => {
+    const { state, errors } = replay(festival.config, festival.commands.slice(0, 23) as Command[], version);
+    expect(errors).toEqual([]);
+    const saved = structuredClone(state);
+    const id = 'd3-r0';
+    const plan = assertParity(state, id);
+    expect(fits(plan.forecasts.get(id)!)).toBe(true);
+    expect(plan.selectedTicket?.tight).toBe(false);
+    const changes = [{ jobId: 'c8-l1', onTime: false }, { jobId: 'c10-l1', onTime: true }];
+    expect(plan.selectedTicket?.redoChanges).toEqual(changes);
+    expect(state).toEqual(saved);
+    const flipped = structuredClone(state);
+    for (const job of flipped.jobs) if (job.stage !== 'rework') job.reworkFlag = !job.reworkFlag;
+    expect(computeMorningPlan(flipped, id).selectedTicket?.redoChanges).toEqual(changes);
+    for (const type of ['temp', 'overtime'] as const) {
+      const extra = applyCommand(state, { type });
+      expect(extra.error).toBeUndefined();
+      expect(assertParity(extra.state, id).selectedTicket?.redoChanges).toEqual([]);
+    }
+    const accepted = applyCommand(state, { type: 'accept', requestId: id });
+    expect(accepted.error).toBeUndefined();
+    expect(computeMorningPlan(accepted.state, id).selectedTicket?.redoChanges).toEqual([]);
+  });
+
+  it.each([
+    [23, 'd3-r4', [{ jobId: 'c8-l1', onTime: false }, { jobId: 'c10-l1', onTime: true }]],
+    [75, 'd7-r1', [{ jobId: 'c32-l1', maker: 'h2', onTime: false }]],
+    [75, 'd7-r3', [{ jobId: 'c31-l1', onTime: false }]],
+    [92, 'd8-r7', [{ jobId: 'c38-l1', onTime: true }]],
+  ] as const)('compares a single redo for the exact offer at command %i for %s', (length, id, expected) => {
+    const { state, errors } = replay(festival.config, festival.commands.slice(0, length) as Command[]);
+    expect(errors).toEqual([]);
+    expect(assertParity(state, id).selectedTicket?.redoChanges).toEqual(expected);
+  });
+
 
   it('matches maker choices including their production days and remaining buyers', () => {
     const { state, errors } = replay(observed.config, observed.commands as Command[], observed.rules);

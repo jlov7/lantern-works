@@ -24,18 +24,20 @@ import { lateNames } from './forecastRisk';
 import { nextCustomer } from './workspace';
 import { hydrateQueue, hydrateSame, type MorningPlan } from './morningPlan';
 import { promiseLabel } from './promiseLabel';
-import { ReplyReview } from './ReplyReview';
 import { routineReplies, returnAfterReply } from './morningReplies';
 import { planFree } from './planFree';
 import { bridgeLine } from './dayTwoBridge';
+import { RescueProof } from './RescueProof';
 
 interface Props {
   plan: MorningPlan;
+  christmas?: boolean;
   pending?: ReactNode;
   updatingProof?: boolean;
   onReserve: (id: string, startsInDays: 1 | 2, design?: DesignSpec, intention?: CreativeIntention) => void;
   scene?: ReactNode;
   foldedMorning: boolean;
+  shortMorning: boolean;
   afterRoster?: ReactNode;
   onUndo: () => void;
   canUndo: boolean;
@@ -52,8 +54,9 @@ interface Props {
   onTakeAll: () => void;
   /** Take these buyers in order, each only if they still fit. */
   onTakeSome: (ids: string[]) => void;
-  /** Take this set of buyers, in this order. */
+  /** Decline this set of requests in order. */
   onDeclineAll: (ids: string[]) => void;
+  onReviewReplies: () => void;
   onDesign: () => void;
   onQuickOffer: () => void;
   onReprice: (offerIndex: number, price: number) => void;
@@ -133,9 +136,8 @@ export function PaceControl({ pace, disabled, onPace }: { pace: Pace; disabled: 
   );
 }
 
-export const WindowQueue = memo(function WindowQueue({ state, plan, pending, updatingProof = false, forecasts, selected, disabled, locked, onAccept, ordinaryDrafts, onDraft, onDecline, onSelect, onTakeAll, onTakeSome, onDeclineAll, onDesign, onQuickOffer, onReprice, onPace, outlook, paceOpen, aiOpen, flyersOpen, onLevers, rivals, onUndo, canUndo, scene, onReserve, foldedMorning, afterRoster }: Props): JSX.Element {
+export const WindowQueue = memo(function WindowQueue({ state, plan, christmas, pending, updatingProof = false, forecasts, selected, disabled, locked, onAccept, ordinaryDrafts, onDraft, onDecline, onSelect, onTakeAll, onTakeSome, onDeclineAll, onReviewReplies, onDesign, onQuickOffer, onReprice, onPace, outlook, paceOpen, aiOpen, flyersOpen, onLevers, rivals, onUndo, canUndo, scene, onReserve, foldedMorning, shortMorning, afterRoster }: Props): JSX.Element {
   const [comparing, setComparing] = useState(false);
-  const [replying, setReplying] = useState(false);
   const [leversOpen, setLeversOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [rosterOpen, setRosterOpen] = useState(() => matchMedia('(min-width: 900px)').matches);
@@ -149,6 +151,8 @@ export const WindowQueue = memo(function WindowQueue({ state, plan, pending, upd
   const routine = routineReplies(state);
   const due = state.jobs.filter(job => (job.status === 'active' || job.status === 'scheduled') && job.dueAt <= (state.day + 1) * RULES.minutesPerDay);
   const accepted = focused?.status === 'accepted' ? state.contracts.find(contract => contract.id === focused.contractId) : null;
+  const repairReply = focused?.source === 'amends' && hasAuthorshipRules(state.rulesVersion);
+  const repairVisits = state.day > 1 && hasAuthorshipRules(state.rulesVersion) ? waiting.filter(request => request.source === 'amends') : [];
   const focusKey = focused ? `${focused.id}-${focused.status}` : 'empty';
   const isPending = !!pending && !updatingProof;
   const previous = useRef(focusKey);
@@ -335,8 +339,41 @@ export const WindowQueue = memo(function WindowQueue({ state, plan, pending, upd
 
   const freeInPlan = <p className="small"><strong>Free in the current plan:</strong> {plan.calendar.baseline ? planFree(plan.calendar.baseline).join(', ') : 'No working hours available'}. Forecast assumes no redos or later changes.</p>;
 
+  const overview = (
+    <div key="overview" className="morning-overview">
+      <p><strong>Promised today:</strong> {due.length ? due.map(job => promiseLabel(state, job.id)).join('; ') : 'No deliveries due yet.'}</p>
+      {foldedMorning ? <details className="morning-more"><summary>How today’s plan works</summary>{freeInPlan}</details> : freeInPlan}
+      {baseline.atRisk.length > 0 && <p className="small exposure">Already at risk: {lateNames(state, baseline.atRisk)}.</p>}
+      {shortMorning && !plan.rescue && baseline.existingAfterSeason.length > 0 && <p className="small exposure">Already unfinished at closing: {lateNames(state, baseline.existingAfterSeason)}. That work would be refunded.</p>}
+      {plan.rescue && <RescueProof state={state} plan={plan.rescue} paceOpen={paceOpen} disabled={disabled} onBook={onLevers} />}
+    </div>
+  );
+  const roster = [
+      <div key="controls" className="roster-controls"><span className="small">{focused ? `${all.indexOf(focused) + 1} of ${all.length} neighbours` : 'A quiet morning'}</span><button ref={compareButton} type="button" className="btn btn-small" onClick={() => setComparing(true)}>See all {all.length} neighbours</button>{routine.length > 1 && <button type="button" className="btn btn-small" disabled={disabled} onClick={event => { event.currentTarget.focus(); onReviewReplies(); }}>Reply to remaining ({routine.length})</button>}</div>,
+      <div key="neighbours" className="window-neighbours"><div className="window-scene">{scene}</div><details className="roster-peek" open={rosterOpen} onToggle={event => setRosterOpen(event.currentTarget.open)}><summary>Choose a neighbour ({waiting.length} waiting)</summary><ul aria-label="Customer roster">{all.map(rosterRow)}</ul></details>{afterRoster}</div>,
+  ];
+  const customer = [
+    <Coach key="coach" step={0} manual text={hasCreativePromiseRules(state.rulesVersion)
+      ? shortMorning ? 'Try a direction for this print. Choose Next when you are ready to make a promise.' : undefined
+      : 'Meet your first neighbour and look at the piece they need. Choose Next when you are ready to make the promise.'} />,
+    <div key="decision" ref={decision} className="focused-decision">
+        {focused?.status === 'waiting' ? <ul className="tickets" aria-label="Focused customer"><Ticket showPortrait={shortMorning && hasAuthorshipRules(state.rulesVersion)} christmas={christmas} plan={plan.selectedTicket!} calendar={plan.calendar} key={focused.id} state={state} request={focused} forecast={forecasts.get(focused.id) ?? null} baseline={baseline} selected disabled={disabled} updatingProof={updatingProof} onReserve={onReserve} onAccept={onAccept} draft={ordinaryDrafts[focused.id]} onDraft={onDraft} onDecline={onDecline} onSelect={onSelect} paceOpen={paceOpen} onBookCapacity={onLevers} /></ul> : focused ? <section className="reply-receipt" tabIndex={-1} aria-label="Customer reply"><h3>{castName(focused.castId)} has your answer</h3>{repairReply ? <>
+          <p>{accepted ? 'You promised a free print.' : 'You declined the repair.'}</p>
+          <p className="small">{accepted ? 'The relationship can reopen once the print goes out.' : `${castName(focused.castId)} remains off your customer list.`}</p>
+        </> : <>
+          <p>{accepted ? `Sold: ${accepted.offer.name}, ${credits(accepted.price)}${accepted.price > 0 ? ' paid up front' : ''}.` : 'You turned this one away.'}</p>
+          <p className="small">{accepted ? accepted.reserved ? `Studio capacity reserved from ${dayLabel(accepted.acceptedDay + (accepted.offer.startsInDays ?? 0))}. The agreed price and dates are now a promise.` : 'The agreed price and deadline are now a promise.' : hasAuthorshipRules(state.rulesVersion) && isRegular(state, focused.castId) && !state.lostCast.includes(focused.castId) ? `No promise was made. ${returnAfterReply(state, focused.castId, true)}` : 'Their hours remain available.'}</p>
+        </>}<div className="ticket-actions"><button type="button" className="btn" disabled={!canUndo} onClick={onUndo}>Undo reply</button><button type="button" className="btn btn-primary" disabled={!waiting.length} onClick={() => { const id = nextCustomer(all, focused.id); if (id) onSelect(id); }}>Next customer{waiting.length ? ` (${waiting.length})` : ''}</button></div></section> : <p>Everyone has an answer. Open when you are ready.</p>}
+      </div>,
+    focused?.status === 'waiting' && (capacityPressure || leversOpen) && <details key="levers" className="decision-levers" open={leversOpen} onToggle={event => setLeversOpen(event.currentTarget.open)}><summary>Make room for more work</summary>{levers.length ? <ul className="levers">{levers.map(l => <li key={l.id}><button type="button" className="btn btn-small" disabled={disabled} onClick={() => onLevers(l.commands)}>{l.label}{l.cost ? ` (${credits(l.cost)})` : ''}</button><span className="small">{leverResult(state, l)}</span></li>)}</ul> : leversOpen && <p className="small">{capacityPressure ? 'None of these changes makes room for a different buyer in queue order.' : 'The current plan already fits every buyer in queue order.'}</p>}</details>,
+  ];
+  const overviewFirst = foldedMorning || due.length > 0 || baseline.atRisk.length > 0 || baseline.existingAfterSeason.length > 0 || !!plan.rescue;
+  const morningSections = shortMorning
+    ? overviewFirst ? [overview, ...customer, ...roster] : [...customer, ...roster, overview]
+    : [overview, ...roster, ...customer];
+
   return (
-    <section className="queue workspace-queue" aria-label={isPending ? 'Morning plan' : undefined} aria-labelledby={isPending ? undefined : 'window-h'} aria-busy={!!pending}>
+    <section className="queue workspace-queue" data-short-morning={shortMorning || undefined} aria-label={isPending ? 'Morning plan' : undefined} aria-labelledby={isPending ? undefined : 'window-h'} aria-busy={!!pending}>
       {isPending ? <><div className="window-scene">{scene}</div><div ref={planning} tabIndex={-1}>{pending}</div></> : <>
       <div className="window-status">
         <h2 id="window-h" tabIndex={-1}>At the window</h2>
@@ -344,21 +381,12 @@ export const WindowQueue = memo(function WindowQueue({ state, plan, pending, upd
           : <p className="small">{waiting.length} waiting, {takeable} {takeable === 1 ? 'fits' : 'fit'} in queue order</p>}
         {exposure && <p className="small exposure">{exposure}</p>}
       </div>
-      <div className="morning-overview">
-        <p><strong>Promised today:</strong> {due.length ? due.map(job => promiseLabel(state, job.id)).join('; ') : 'No deliveries due yet.'}</p>
-        {foldedMorning ? <details className="morning-more"><summary>How today’s plan works</summary>{freeInPlan}</details> : freeInPlan}
-        {baseline.atRisk.length > 0 && <p className="small exposure">Already at risk: {lateNames(state, baseline.atRisk)}.</p>}
-      </div>
-      <div className="roster-controls"><span className="small">{focused ? `${all.indexOf(focused) + 1} of ${all.length} neighbours` : 'A quiet morning'}</span><button ref={compareButton} type="button" className="btn btn-small" onClick={() => setComparing(true)}>See all {all.length} neighbours</button>{routine.length > 1 && <button type="button" className="btn btn-small" disabled={disabled} onClick={event => { event.currentTarget.focus(); setReplying(true); }}>Reply to remaining ({routine.length})</button>}</div>
-      <div className="window-neighbours"><div className="window-scene">{scene}</div><details className="roster-peek" open={rosterOpen} onToggle={event => setRosterOpen(event.currentTarget.open)}><summary>Choose a neighbour ({waiting.length} waiting)</summary><ul aria-label="Customer roster">{all.map(rosterRow)}</ul></details>{afterRoster}</div>
-      <Coach step={0} manual text={hasCreativePromiseRules(state.rulesVersion) ? undefined : 'Meet your first neighbour and look at the piece they need. Choose Next when you are ready to make the promise.'} />
-      <div ref={decision} className="focused-decision">
-        {updatingProof && <p role="status">Updating the quote for this proof. Keep editing; approval will be available when it is ready.</p>}
-        {focused?.status === 'waiting' ? <ul className="tickets" aria-label="Focused customer"><Ticket plan={plan.selectedTicket!} calendar={plan.calendar} key={focused.id} state={state} request={focused} forecast={forecasts.get(focused.id) ?? null} baseline={baseline} selected disabled={disabled} proofDisabled={disabled && !updatingProof} onReserve={onReserve} onAccept={onAccept} draft={ordinaryDrafts[focused.id]} onDraft={onDraft} onDecline={onDecline} onSelect={onSelect} /></ul> : focused ? <section className="reply-receipt" tabIndex={-1} aria-label="Customer reply"><h3>{castName(focused.castId)} has your answer</h3><p>{accepted ? `Sold: ${accepted.offer.name}, ${credits(accepted.price)}${accepted.price > 0 ? ' paid up front' : ''}.` : 'You turned this one away.'}</p><p className="small">{accepted ? accepted.reserved ? `Studio capacity reserved from ${dayLabel(accepted.acceptedDay + (accepted.offer.startsInDays ?? 0))}. The agreed price and dates are now a promise.` : 'The agreed price and deadline are now a promise.' : hasAuthorshipRules(state.rulesVersion) && isRegular(state, focused.castId) && !state.lostCast.includes(focused.castId) ? `No promise was made. ${returnAfterReply(state, focused.castId, true)}` : 'Their hours remain available.'}</p><div className="ticket-actions"><button type="button" className="btn" disabled={!canUndo} onClick={onUndo}>Undo reply</button><button type="button" className="btn btn-primary" disabled={!waiting.length} onClick={() => { const id = nextCustomer(all, focused.id); if (id) onSelect(id); }}>Next customer{waiting.length ? ` (${waiting.length})` : ''}</button></div></section> : <p>Everyone has an answer. Open when you are ready.</p>}
-      </div>
-      {focused?.status === 'waiting' && (capacityPressure || leversOpen) && <details className="decision-levers" open={leversOpen} onToggle={event => setLeversOpen(event.currentTarget.open)}><summary>Make room for more work</summary>{levers.length ? <ul className="levers">{levers.map(l => <li key={l.id}><button type="button" className="btn btn-small" disabled={disabled} onClick={() => onLevers(l.commands)}>{l.label}{l.cost ? ` (${credits(l.cost)})` : ''}</button><span className="small">{leverResult(state, l)}</span></li>)}</ul> : leversOpen && <p className="small">{capacityPressure ? 'None of these changes makes room for a different buyer in queue order.' : 'The current plan already fits every buyer in queue order.'}</p>}</details>}
+      {repairVisits.length > 0 && <section className="season-returns" aria-label="Neighbours back at the window">
+        <p><strong>Back at the window</strong> · The customers below are offering a second chance.</p>
+        <ul>{repairVisits.map(request => <li key={request.id}><button type="button" className="btn" onClick={() => select(request.id)}>See {castName(request.castId)}’s request</button></li>)}</ul>
+      </section>}
+      {morningSections}
       </>}
-      {replying && <ReplyReview state={state} disabled={disabled} onClose={() => setReplying(false)} onReply={onDeclineAll} />}
       {comparing && <dialog ref={comparison} className="queue-comparison" aria-labelledby="compare-h" onCancel={closeCompare} onClose={closeCompare}><header><h2 id="compare-h" tabIndex={-1}>Compare all neighbours</h2><button type="button" className="btn" data-compare-return onClick={closeCompare}>Return to {focused ? castName(focused.castId) : 'window'}</button></header>{pending ?? <><p>{takeable} fit together, in queue order. Taking one changes the hours left for everyone else.</p>
       {handTaught && takeable > 0 && <button type="button" className="btn compare-bulk" onClick={() => { closeCompare(); onTakeAll(); }} disabled={disabled}>Take everyone who fits ({takeable})</button>}
       {buyers.length > 0 && <h3>Buyers ({buyers.length})</h3>}

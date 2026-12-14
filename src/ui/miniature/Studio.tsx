@@ -4,7 +4,7 @@ import { CanvasTexture, Group, InstancedMesh, Object3D, SRGBColorSpace } from 't
 import youngSerifFont from '@fontsource/young-serif/files/young-serif-latin-400-normal.woff2?url';
 import { FIGURE_HIP, Solid, type MaterialName } from './materials';
 import { useMaterials } from './material-context';
-import type { miniatureScene, Point } from './adapter';
+import { STREET_DISPLAY, type miniatureScene, type Point } from './adapter';
 import type { PrintTextures } from './ArtworkTextures';
 import type { PersonLook } from './appearance';
 import { CLEM_FRONT, PRESS_ORIGIN } from '../game/signatureTargets';
@@ -74,11 +74,12 @@ function DryingRack() {
 function Cabinet() {
   return <group position={[-2.55, 0, -2.8]}><Solid at={[0, .6, 0]} size={[2.8, 1.2, .55]} material="green" /><Solid at={[0, 1.22, 0]} size={[2.95, .12, .68]} material="plank" />{Array.from({ length: 8 }, (_, i) => <group key={i}><Solid at={[-.7 + i % 2 * 1.4, .22 + Math.floor(i / 2) * .26, .3]} size={[1.32, .23, .04]} material="greenLight" /><Solid at={[-.7 + i % 2 * 1.4, .22 + Math.floor(i / 2) * .26, .335]} size={[.13, .026, .04]} material="brass" /></group>)}<PaperStack at={[-.6, 1.32, 0]} count={7} width={.85} /><Ink at={[.7, 1.31, 0]} /><Plant at={[-1.1, 1.3, 0]} scale={.6} /></group>;
 }
-export function Print({ texture, at, width = .66, height = .87, rotation = [-PI / 2, 0, -.12], framed = false }: { texture?: PrintTextures extends ReadonlyMap<string, infer T> ? T : never; at: Point; width?: number; height?: number; rotation?: Point; framed?: boolean }) {
+export function Print({ texture, at, width = .66, height = .87, rotation = [-PI / 2, 0, -.12], framed = false, onBoard = false, backlit = false }: { texture?: PrintTextures extends ReadonlyMap<string, infer T> ? T : never; at: Point; width?: number; height?: number; rotation?: Point; framed?: boolean; onBoard?: boolean; backlit?: boolean }) {
   if (!texture) return null;
   return <group position={at} rotation={rotation}>
     {framed && <Solid at={[0, 0, -.055]} size={[width + .09, height + .09, .055]} material="edge" />}
-    <mesh receiveShadow><planeGeometry args={[width, height]} /><meshStandardMaterial map={texture} roughness={.96} metalness={0} side={2} /></mesh>
+    {onBoard && <Solid at={[0, 0, -.015]} size={[width + .16, height + .16, .008]} material="edge" />}
+    <mesh receiveShadow><planeGeometry args={[width, height]} />{backlit ? <meshBasicMaterial map={texture} toneMapped={false} /> : <meshStandardMaterial map={texture} roughness={.96} metalness={0} side={2} />}</mesh>
     <mesh position={[0, 0, -.008]}><boxGeometry args={[width, height, .012]} /><meshStandardMaterial color="#e7d5b3" roughness={1} /></mesh>
   </group>;
 }
@@ -94,7 +95,7 @@ function Counter({ cutaway }: { cutaway: boolean }) {
     <Ink at={[-1.3, 1.22, 0]} /><PaperStack at={[1.25, 1.22, 0]} count={6} width={.45} depth={.5} />
   </group>;
 }
-export const Studio = memo(function Studio({ scene, textures, cutaway, firstOrder = false, reducedMotion }: { scene: Scene; textures: PrintTextures; cutaway: boolean; firstOrder?: boolean; reducedMotion?: boolean }) {
+export const Studio = memo(function Studio({ scene, textures, cutaway, firstOrder = false, reducedMotion, focusedJob }: { scene: Scene; textures: PrintTextures; cutaway: boolean; firstOrder?: boolean; reducedMotion?: boolean; focusedJob?: string | null }) {
   const wallPieces = scene.wall;
   const nailItems = useMemo(() => Array.from({ length: 42 }, (_, i) => ({ at: [-4.6 + i % 7 * 1.5, .032, -2.9 + Math.floor(i / 7) * 1.02] as Point, size: [.027, .008, .027] as Point })), []);
   return <>
@@ -121,8 +122,10 @@ export const Studio = memo(function Studio({ scene, textures, cutaway, firstOrde
     <Plant at={[-4.35, 0, 2.85]} /><Plant at={[4.7, 0, 2.8]} scale={1.15} /><Plant at={[-4.3, 1.3, -2.75]} scale={.7} />
     <Solid at={[-3.9, 1.62, -3.13]} size={[.1, .04, .04]} material="brass" />
     {wallPieces.map((piece, i) => <Print key={piece.jobId} at={[-3.9 + i * .76, 2.22, -3.175]} width={.57} height={piece.brief.proof ? .57 : .76} rotation={[0, 0, (i % 2 ? 1 : -1) * .025]} framed texture={textures.get(piece.jobId)} />)}
+    {!firstOrder && scene.streetPrint && <StreetDisplay piece={scene.streetPrint} textures={textures} />}
     {scene.keepsakes.map((piece, i) => <Print key={piece.id} at={[-4.785, 2.18, -2.55 + i * .9]} width={.66} height={.66} rotation={[0, PI / 2, (i % 2 ? 1 : -1) * .018]} framed texture={textures.get(`keepsake:${piece.id}`)} />)}
-    {scene.surfaces.filter(art => art.visible).map(art => <Print key={art.key} at={art.at} texture={textures.get(art.key)} width={.72} height={art.piece.brief.proof ? .72 : .96} rotation={art.standing ? [-.35, 0, 0] : [-PI / 2, 0, -.12]} />)}
+    {scene.surfaces.filter(art => art.visible).map(art => <Print key={art.key} at={art.at} texture={textures.get(art.key)} width={.72} height={art.piece.brief.proof ? .72 : .96}
+      rotation={art.standing ? [-.35, 0, 0] : [-PI / 2, 0, -.12]} onBoard={cutaway && !art.standing && art.key === focusedJob} />)}
     {scene.preview && <Print at={[-2.65, 1.215, 2.73]} width={.65} height={.87} texture={textures.get('preview')} />}
     {scene.learning && <><PaperStack at={[-3.05, 1.05, 1.15]} count={2} width={.7} depth={.7} /><Print at={[-3.05, 1.09, 1.15]} width={.66} height={.66} texture={textures.get('studio-pattern')} /><Solid shape="cylinder" at={[-3.43, 1.08, 1.15]} size={[.012, .4, .012]} material="brass" rotation={[0, .2, PI / 2]} /></>}
     {scene.people.map(person => <Person key={person.worker.id} at={person.at} working={person.worker.working} look={person.look} reducedMotion={reducedMotion} />)}
@@ -132,6 +135,18 @@ export const Studio = memo(function Studio({ scene, textures, cutaway, firstOrde
     <Solid at={[-3.9, .17, 4.9]} size={[.09, .35, .09]} material="iron" /><Solid at={[3.9, .17, 4.9]} size={[.09, .35, .09]} material="iron" />
   </>;
 });
+function StreetDisplay({ piece, textures }: { piece: NonNullable<Scene['streetPrint']>; textures: PrintTextures }) {
+  const height = piece.brief.proof ? 1.04 : 1.28;
+  return <group position={STREET_DISPLAY}>
+    <Solid at={[0, 1.4, 0]} size={[1.47, 1.62, .14]} material="edge" shadow={false} />
+    <Solid at={[0, 1.4, .08]} size={[1.32, 1.46, .034]} material="greenLight" shadow={false} />
+    <Solid at={[0, 1.4, .104]} size={[1.09, height + .11, .022]} material="cream" shadow={false} />
+    <Solid at={[0, 2.23, .08]} size={[1.59, .075, .37]} material="plank" shadow={false} />
+    <Solid at={[0, .61, .1]} size={[1.48, .07, .24]} material="brass" shadow={false} />
+    {[-.59, .59].map(x => <Solid key={x} at={[x, .32, -.02]} size={[.11, .64, .18]} material="edge" shadow={false} />)}
+    <Print at={[0, 1.4, .128]} width={.98} height={height} rotation={[0, 0, 0]} texture={textures.get(piece.jobId)} backlit />
+  </group>;
+}
 function StreetLamp({ at }: { at: Point }) {
   return <group position={at}><Solid shape="cylinder" at={[0, .08, 0]} size={[.18, .16, .18]} material="iron" /><Solid shape="cylinder" at={[0, 1.18, 0]} size={[.035, 2.3, .035]} material="iron" /><Solid at={[0, 2.42, 0]} size={[.3, .4, .3]} material="brass" /><mesh position={[0, 2.43, 0]}><boxGeometry args={[.22, .32, .22]} /><meshStandardMaterial color="#ffc46c" emissive="#ffb351" emissiveIntensity={1.3} /></mesh><mesh position={[0, 2.7, 0]}><coneGeometry args={[.26, .21, 4]} /><meshStandardMaterial color="#263b33" /></mesh><pointLight position={[0, 2.3, .2]} color="#ffbd6e" intensity={4} distance={3.8} /></group>;
 }
@@ -159,7 +174,7 @@ export function Person({ at, look, working = false, customer = false, clem = fal
     for (const side of [-1, 1]) {
       const index = side < 0 ? 0 : 1;
       arms[index].position.set(side * shoulder, .422, 0);
-      arms[index].rotation.z = side * (reaching ? PI / 30 : PI / 12);
+      arms[index].rotation.z = side * (reaching ? PI / 30 : parts ? PI / 20 : PI / 12);
       legs[index].position.set(side * .106, FIGURE_HIP, .014);
       legs[index].rotation.z = side * .025;
     }

@@ -1,9 +1,8 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { World, type WorldProps } from '../world/World';
-import { CampaignArtwork } from '../portfolio/Artwork';
-import { DesignedPrint } from '../creative/DesignedArtwork';
-import { artifactLabel } from '../game/portfolio';
 import { CAST_BY_ID } from '../../engine/rules';
+import { WorkProofs } from '../game/WorkProofs';
+import { artifactLabel } from '../game/portfolio';
 import { miniatureFrameKey, miniatureScene, type CameraView } from './adapter';
 import { describeFrame } from '../world/place';
 import { ArtworkTextures, type PrintSource, type PrintTextures, type TextureOwner } from './ArtworkTextures';
@@ -44,7 +43,7 @@ export function MiniatureWorld({ playbackRunning = false, initialView = 'studio'
   const textureOwner = useRef<TextureOwner>(null);
   const inspection = useRef<HTMLElement>(null);
   const [focusedJob, setFocusedJob] = useState<string | null>(null);
-  const [view, setView] = useState<CameraView>(initialView);
+  const [chosenView, setView] = useState<CameraView>(initialView);
   const cameraChosen = useRef(false);
   const [pan, setPan] = useState(0);
   const [phone, setPhone] = useState(false);
@@ -55,18 +54,17 @@ export function MiniatureWorld({ playbackRunning = false, initialView = 'studio'
   const frameKey = miniatureFrameKey(props.frame);
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- The projection key includes every work transition; clock text stays outside the renderer.
   const scene = useMemo(() => miniatureScene(props.frame, props.state, props.selectedRequestId, focusedJob), [frameKey, props.state, props.selectedRequestId, focusedJob]);
+  const view = chosenView === 'street' && !scene.streetPrint ? 'studio' : chosenView;
   const activeJob = scene.people.find(person => person.worker.working && person.worker.jobId)?.worker.jobId;
   useEffect(() => {
     if (initialView === 'studio' && !cameraChosen.current && (activeJob || scene.learning)) setView('work');
   }, [initialView, activeJob, scene.learning]);
   const proposedSources = useMemo<PrintSource[]>(() => {
-    const pieces = [...scene.wall, ...scene.surfaces.filter(s => s.visible).map(s => s.piece)];
+    const pieces = [...scene.wall, ...scene.surfaces.filter(s => s.visible).map(s => s.piece), ...(scene.streetPrint ? [scene.streetPrint] : [])];
     return [...new Map(pieces.map(piece => [piece.jobId, { key: piece.jobId, brief: piece.brief, launch: piece.launch, launches: piece.launches }])).values(), ...scene.keepsakes.map(carried => ({ key: `keepsake:${carried.id}`, carried })), ...(scene.learning?.source ? [{ key: 'studio-pattern', carried: scene.learning.source }] : []), ...(scene.preview ? [{ key: 'preview', brief: scene.preview }] : [])];
-  }, [scene.wall, scene.surfaces, scene.keepsakes, scene.learning, scene.preview]);
+  }, [scene.wall, scene.surfaces, scene.streetPrint, scene.keepsakes, scene.learning, scene.preview]);
   const sourceKey = JSON.stringify(proposedSources);
-  const focused = scene.surfaces.find(art => art.key === focusedJob);
   const pattern = focusedJob === 'studio-pattern' ? scene.learning?.source : undefined;
-  const assigned = (job: string) => props.frame.workers.find(worker => worker.jobId === job);
   const sources = useMemo(() => JSON.parse(sourceKey) as PrintSource[], [sourceKey]);
   const ready = useCallback((value: PrintTextures) => setTextureSet({ key: sourceKey, sources, textures: value }), [sourceKey, sources]);
   const committed = useCallback((value: PrintTextures) => {
@@ -132,26 +130,19 @@ export function MiniatureWorld({ playbackRunning = false, initialView = 'studio'
           {initialView === 'window' && <button type="button" aria-pressed={view === 'window'} onClick={() => camera('window')}>At the window</button>}
           <button type="button" aria-pressed={view === 'work'} onClick={() => camera('work')}>On the bench</button>
           <button type="button" aria-pressed={view === 'studio'} onClick={() => camera('studio')}>The studio</button>
+          {scene.streetPrint && <button type="button" aria-pressed={view === 'street'} onClick={() => camera('street')}>On the street</button>}
         </>}
       </nav>}
       {!failed && rendererChoice === 'miniature' && <button className="miniature-world__fallback" type="button"
         onClick={() => { savePrefs({ ...loadPrefs(), studioView: 'illustrated' }); setRendererChoice('illustrated'); setTextureSet(undefined); setPainted(false); }}>Use illustrated studio</button>}
     </div>
     <div className="miniature-world__status">
+      {view === 'street' && scene.streetPrint && !illustrated && <p data-street-print={scene.streetPrint.jobId}><strong>{artifactLabel(scene.streetPrint.brief, scene.streetPrint.launch)}</strong> · Delivered to {CAST_BY_ID[scene.streetPrint.castId]?.business}</p>}
       {rendererChoice === 'illustrated' && !failed && <p>Keep the illustrated studio for a lighter view. You can try the miniature room above.</p>}
       {scene.learning && <>{scene.learning.otherLabel && <p>{scene.learning.otherLabel}</p>}<p>{scene.learning.label}{scene.learning.source && <button type="button" data-inspect-pattern onClick={() => inspect('studio-pattern')}>Inspect the pattern</button>}</p>{!playbackRunning && <p>The day is paused. Resume when you’re ready.</p>}</>}
       <p>{props.frame.packagesToday.length} delivered today{props.frame.missedToday.length > 0 ? ` · ${props.frame.missedToday.length} missed promises` : ''}{scene.kit !== 'none' ? ` · Kit ${scene.kit === 'ready' ? 'ready' : 'in progress'}` : ''}{scene.outage ? ' · AI desks are offline' : ''}</p>
     </div>
-    {scene.surfaces.length > 0 && <div className="miniature-world__work" role="group" aria-label="Work on the benches">{scene.surfaces.map(art => <button key={art.key} type="button" data-inspect-job={art.key} aria-pressed={focusedJob === art.key} onClick={() => inspect(art.key)}>Inspect {assigned(art.key)?.name ?? CAST_BY_ID[art.piece.castId]?.name}’s work<span>{stageLabel(art.stage, art.waiting)}</span></button>)}</div>}
-    {(focused || pattern) && <section ref={inspection} tabIndex={-1} className="miniature-work-inspection" aria-label="Current work inspection" data-work-job={focused?.key} data-work-stage={focused?.stage} data-pattern-source={pattern?.id}>
-      <figure>{pattern ? <DesignedPrint piece={pattern.design} copy={pattern.copy} label={pattern.title} /> : focused && <CampaignArtwork brief={focused.piece.brief} launch={focused.piece.launch} launches={focused.piece.launches} />}</figure>
-      <div><p className="miniature-work-inspection__stage">{focused ? `${stageLabel(focused.stage, focused.waiting)}${assigned(focused.key) ? ` · ${assigned(focused.key)!.name}` : ''}` : scene.learning?.label}</p><h3>{pattern?.title ?? (focused && artifactLabel(focused.piece.brief, focused.piece.launch))}</h3><p>{pattern ? `The composition kept from Season ${pattern.sourceSeason}.` : focused?.piece.brief.detail}</p><button type="button" onClick={closePrint}>Close print</button></div>
-    </section>}
+    <WorkProofs items={scene.surfaces} workers={props.frame.workers} focusedKey={focusedJob} pattern={pattern} patternLabel={scene.learning?.label} inspection={inspection} onInspect={inspect} onClose={closePrint} />
     {props.onSelectNeighbour && scene.neighbours.length > 0 && <div className="miniature-world__neighbours" role="group" aria-label="Focus a neighbour">{scene.neighbours.map(person => <button key={person.n.requestId} type="button" aria-pressed={props.selectedRequestId === person.n.requestId} onClick={() => props.onSelectNeighbour?.(person.n.requestId)}>{CAST_BY_ID[person.n.castId]?.name ?? person.n.castId}</button>)}</div>}
   </section>;
-}
-
-function stageLabel(stage: string, waiting: boolean): string {
-  if (waiting) return stage === 'produce' ? 'Waiting to be made' : stage === 'brief' ? 'Waiting for a brief' : stage === 'rework' ? 'Waiting for rework' : 'Waiting for finishing';
-  return stage === 'produce' ? 'Making' : stage === 'brief' ? 'Briefing' : stage === 'rework' ? 'Reworking' : 'Finishing';
 }

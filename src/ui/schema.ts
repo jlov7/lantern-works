@@ -27,7 +27,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('featurePieces'), pieceIds: z.array(str(1, 80)).check(z.maxLength(3)) }),
   z.strictObject({ type: z.literal('preparePattern'), sourceId: str(1, 80), replacePatternId: z.optional(str(1, 80)) }),
   z.strictObject({ type: z.literal('teachPattern'), patternId: str(1, 80), resourceId: id }),
-  z.strictObject({ type: z.literal('accept'), requestId: id, counter: z.optional(z.literal(true)), maker: z.optional(id), design: z.optional(designSchema), intention: z.optional(creativeIntentionSchema) }),
+  z.strictObject({ type: z.literal('accept'), requestId: id, edition: z.optional(z.literal('doors')), counter: z.optional(z.literal(true)), maker: z.optional(id), design: z.optional(designSchema), intention: z.optional(creativeIntentionSchema) }),
   z.strictObject({ type: z.literal('acceptProject'), projectId: z.enum(PROJECT_IDS), approach: z.enum(PROJECT_APPROACHES), maker: z.optional(id), design: z.optional(designSchema), sourceId: z.optional(str(1, 80)) }),
   z.strictObject({ type: z.literal('reserve'), requestId: id, startsInDays: z.union([z.literal(1), z.literal(2)]), design: z.optional(designSchema), intention: z.optional(creativeIntentionSchema) }),
   z.strictObject({ type: z.literal('mentor'), resourceId: id, specialization: z.enum(['proofing', 'templates']) }),
@@ -46,7 +46,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('answer'), option: z.enum(['late', 'cut', 'ring', 'ride']) }),
 ]) satisfies z.ZodMiniType<Command>;
 
-export const configSchema = z.strictObject({ scenarioId: str(1, 40), seed: str(1, 40), continuation: z.optional(continuationSchema), opening: z.optional(z.literal('clem-first-order')) });
+export const configSchema = z.strictObject({ scenarioId: str(1, 40), seed: str(1, 40), continuation: z.optional(continuationSchema), opening: z.optional(z.enum(['clem-first-order', 'spare-chair'])) });
 
 /** Bound external share imports. Local seasons can contain any number of legal morning edits. */
 export const MAX_COMMANDS = 600;
@@ -60,10 +60,24 @@ export const savedRunSchema = z.strictObject({
   config: configSchema,
   commands: z.array(commandSchema),
   parentId: z.optional(str(0, 60)),
+  foyerAttempt: z.optional(z.int().check(z.gte(2))),
   branchDay: z.optional(intIn(0, RULES.days)),
+  branchPromise: z.optional(z.strictObject({
+    requestId: id,
+    launch: intIn(0, L.launches[1] - 1),
+    day: intIn(0, RULES.days - 1),
+    decisionRequestId: id,
+  })),
+  branchCommission: z.optional(z.strictObject({
+    projectId: z.enum(['clem-ten', 'mara-regular', 'lantern-night']),
+    commandCount: z.int().check(z.gte(0)),
+  })),
+  fullStudio: z.optional(z.literal(true)),
 });
 
 export type SavedRun = z.infer<typeof savedRunSchema>;
+export type BranchPromise = NonNullable<SavedRun['branchPromise']>;
+export type BranchCommission = NonNullable<SavedRun['branchCommission']>;
 
 export const shareSchema = z.strictObject({
   v: z.literal(1),

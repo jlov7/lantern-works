@@ -48,7 +48,7 @@ function CameraRig({ view, phone, pan, scene, focusedJob, textures, warmupReady,
     camera.position.copy(target).add(offset); camera.lookAt(target); camera.updateProjectionMatrix(); invalidate();
   }, [camera, invalidate, view, phone, pan, scene, focusedJob, size.width, size.height, stage, signature, overlayWidth]);
   useEffect(() => signature?.listen(invalidate), [signature, invalidate]);
-  const shadows = JSON.stringify([view === 'work', scene.people, scene.neighbours, scene.desks.map(desk => desk.id), scene.surfaces.filter(art => art.visible).map(art => [art.key, art.at]), scene.wall.map(piece => piece.jobId), scene.kit, scene.scenarioId, scene.learning?.label, [...textures.keys()]]);
+  const shadows = JSON.stringify([view === 'work', focusedJob, scene.people, scene.neighbours, scene.desks.map(desk => desk.id), scene.surfaces.filter(art => art.visible).map(art => [art.key, art.at]), scene.wall.map(piece => piece.jobId), scene.kit, scene.scenarioId, scene.learning?.label, [...textures.keys()]]);
   // oxlint-disable-next-line react/immutability -- Three owns this mutable renderer API.
   useEffect(() => { gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; invalidate(); }, [shadows, warmupReady, invalidate, gl]);
   useFrame(({ scene: room }) => {
@@ -82,9 +82,9 @@ export default memo(function MiniatureCanvas(props: MiniatureCanvasProps) {
     gl.toneMapping = ACESFilmicToneMapping; gl.toneMappingExposure = 1.28;
     gl.domElement.dataset.miniatureRenderer = 'true';
   }} fallback={<span>Opening the illustrated studio.</span>}>
-    <RoomLights scene={props.scene} />
+    <RoomLights scene={props.scene} firstOrder={!!props.stage} />
     <MaterialProvider>
-      <BatchedStudio><Studio scene={props.scene} textures={props.textures} cutaway={props.view === 'work'} firstOrder={!!props.stage} reducedMotion={props.reducedMotion} /></BatchedStudio>
+      <BatchedStudio><Studio scene={props.scene} textures={props.textures} cutaway={props.view === 'work'} firstOrder={!!props.stage} reducedMotion={props.reducedMotion} focusedJob={props.focusedJob} /></BatchedStudio>
       {props.stage && <SignatureLayer stage={props.stage} textures={props.textures} read={props.signature?.read} />}
     </MaterialProvider>
     <ContextGuard onLost={props.onContextLost} /><CameraRig {...props} />

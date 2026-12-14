@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import careers from '../../engine/fixtures/career-7.0.0.json';
 import oldCreative from '../../engine/fixtures/legacy-6.1.0.json';
+import { buildContinuation } from '../../engine/continuation';
 import { NEWS } from '../../engine/news';
+import { SPARE_CHAIR_CONFIG, SPARE_CHAIR_POSTER, SPARE_CHAIR_VISIT } from '../../engine/spareChair';
 import { contractProof, ordinaryRequestLine } from '../../engine/ordinary';
-import { CAST, CAST_BY_ID, PRESETS } from '../../engine/rules';
+import { CAST, CAST_BY_ID, PRESETS, RULES } from '../../engine/rules';
 import { applyCommand, createRun, newsOptions, replay } from '../../engine/sim';
 import type { CareerStage, Command, CompanyState, NewsCardId, Request, RunConfig } from '../../engine/types';
 import { CREATIVE_PROMISE_RULES_VERSION } from '../../engine/versions';
-import { laterRequestCopy, newsPresentation } from './careerContinuity';
+import { laterRequestCopy, newsPresentation, spareChairHandoff } from './careerContinuity';
 import { briefFor, portfolioAt, workFor } from './portfolio';
 import { gazette, midweek } from '../screens/gazette';
 import { dayEvents } from '../screens/season';
@@ -182,5 +184,42 @@ describe('ordinary requests after one-time milestones', () => {
     }
     expect(state).toEqual(before);
     expect(laterRequestCopy(context('practice'), request('ines'))).toBeNull();
+  });
+});
+
+describe('Bea’s continuation', () => {
+  const close = { type: 'runDay' } as const;
+  const start: Command[] = [{ type: 'accept', requestId: SPARE_CHAIR_POSTER }, close];
+  const finish = (answer: Command, laterLoss = false) => {
+    const tail: Command[] = laterLoss
+      ? [close, close, { type: 'setMenu', offers: [{ ...PRESETS.launchlet, price: 280 }] }, ...Array.from({ length: RULES.days - 4 }, () => close)]
+      : Array.from({ length: RULES.days - 2 }, () => close);
+    const { state, errors } = replay(SPARE_CHAIR_CONFIG, [...start, answer, close, ...tail]);
+    expect(errors).toEqual([]);
+    const next = buildContinuation(state, []);
+    return { bea: next.continuation!.relationships.find(relationship => relationship.castId === 'bea'), handoff: spareChairHandoff(state, next) };
+  };
+
+  it('gives both complete editions the same active regular status', () => {
+    const table = finish({ type: 'accept', requestId: SPARE_CHAIR_VISIT });
+    const doors = finish({ type: 'accept', requestId: SPARE_CHAIR_VISIT, edition: 'doors' });
+    expect(table.bea).toMatchObject({ regular: true, lost: false, ordinaryDelivered: 1 });
+    expect(doors.bea).toEqual(table.bea);
+    expect(table.handoff?.print).toBe('You delivered Bea’s table notice.');
+    expect(doors.handoff?.print).toBe('You delivered both of Bea’s door prints.');
+    expect(doors.handoff?.reservation).toBe(table.handoff?.reservation);
+  });
+
+  it('keeps a partial delivery, passing, and a lost regular distinct', () => {
+    const partial = finish({ type: 'accept', requestId: SPARE_CHAIR_VISIT, edition: 'doors', maker: 'h1' });
+    const pass = finish({ type: 'decline', requestId: SPARE_CHAIR_VISIT });
+    const lost = finish({ type: 'accept', requestId: SPARE_CHAIR_VISIT }, true);
+    expect(partial.bea).toMatchObject({ regular: false, lost: true, ordinaryDelivered: 0 });
+    expect(pass.bea).toMatchObject({ regular: false, lost: false, ordinaryDelivered: 0 });
+    expect(lost.bea).toMatchObject({ regular: true, lost: true, ordinaryDelivered: 1 });
+    expect(partial.handoff?.print).toBe('One of Bea’s two door prints went out.');
+    expect(pass.handoff?.print).toBe('You passed on Bea’s foyer order.');
+    expect(lost.handoff).toMatchObject({ print: 'You delivered Bea’s table notice.', nextSeason: 'You lost Bea later in the season. She starts the next season off your customer list.' });
+    for (const result of [partial, pass, lost]) expect(result.handoff?.reservation).toBe('Future studio slots are reserved for active regulars.');
   });
 });

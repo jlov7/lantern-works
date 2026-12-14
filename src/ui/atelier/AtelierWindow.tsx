@@ -1,26 +1,24 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { CAST_BY_ID } from '../../engine/rules';
 import type { CompanyState, Request } from '../../engine/types';
-import clemImage from './assets/clem.webp';
-import maraImage from './assets/mara.webp';
-import hugoImage from './assets/hugo.webp';
-import ivoImage from './assets/ivo.webp';
+import { portraits } from './portraits';
 import windowImage from './assets/window.webp';
 import '../../styles/atelier.css';
 
 type Mood = 'listening' | 'pleased' | 'concerned';
 
-const paintedPortraits: Record<string, string> = {
-  clem: clemImage,
-  mara: maraImage,
-  hugo: hugoImage,
-  ivo: ivoImage,
-};
-
-/** A stable illustrated likeness for every neighbour, including those without a painted portrait. */
+/** Keep a drawn likeness for group visits and unavailable paintings. */
 export function CustomerPortrait({ castId, mood = 'listening' }: { castId: string; mood?: Mood }) {
-  const portrait = paintedPortraits[castId];
-  if (portrait) return <img className="atelier-portrait-image" src={portrait} alt="" />;
+  const [failed, setFailed] = useState<string>();
+  const portrait = portraits.get(castId);
+  if (portrait && portrait.src !== failed) {
+    const { src, cell } = portrait;
+    const fallback = () => setFailed(src);
+    if (cell === undefined) return <img className="atelier-portrait-image" src={src} alt="" onError={fallback} />;
+    return <span className="atelier-portrait-image atelier-portrait-sheet" aria-hidden="true">
+      <span><img src={src} alt="" onError={fallback} style={{ left: `${-100 * (cell % 3)}%`, top: `${-100 * Math.floor(cell / 3)}%` }} /></span>
+    </span>;
+  }
   let hash = 0;
   for (const char of castId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   const skin = ['#b87950', '#d4a078', '#8b583f', '#e1b28e'][hash % 4];

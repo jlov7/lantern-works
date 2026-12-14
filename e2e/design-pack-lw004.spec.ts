@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { assertFrameBudget, axe, frameDeltas, shot, VIEWPORTS } from './design-pack-helpers';
 import { goPlace } from './workspace-helpers';
 
-const labels = '.first-kicker, .street-kicker, .title-scene__note span, .news-kicker, .stamp, .coach-step, '
+const labels = '.first-kicker, .street-kicker, .news-kicker, .stamp, .coach-step, '
   + '.portfolio-eyebrow, .payoff-eyebrow, .neighbourhood-detail-label, .neighbourhood-scene-label span';
 
 async function checkLabels(page: Page) {
@@ -21,7 +21,7 @@ test('title and the next morning keep sentence case and clear actions', async ({
       await page.setViewportSize(VIEWPORTS[viewport]);
       await page.goto('/');
       await expect(page.getByRole('heading', { name: 'Make something for your neighbours.' })).toBeVisible();
-      await expect(page.locator('.title-scene__note span')).toHaveCSS('font-size', '12px');
+      await expect(page.locator('.title-scene__proof > svg')).toContainText('The late set');
 
       for (const state of ['title', 'day2'] as const) {
         if (state === 'day2') {

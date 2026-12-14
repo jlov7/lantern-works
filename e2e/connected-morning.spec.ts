@@ -81,14 +81,20 @@ for (const option of ['late', 'cut', 'ring', 'ride'] as const) test(`Festival ex
   const prefix = festival.commands.slice(0, 44) as Command[];
   await load(page, { ...festival, commands: prefix }, '.call');
   const call = page.locator('.call');
+  const held = replay(festival.config, prefix, festival.rules).state;
+  await expect(call.locator('.call-subject')).toHaveAttribute('data-call-print', held.call!.jobId);
+  await page.reload();
+  await page.getByRole('button', { name: 'Continue Morning test', exact: true }).click();
+  await expect(call.locator('h2')).toBeFocused();
+  await expect(call.locator('.call-subject')).toHaveAttribute('data-call-print', held.call!.jobId);
   await expect(call.locator('.call-gathering')).toContainText('Gathering bookings close on Day 6.');
   await expect(call.locator('.call-gathering')).toContainText('would not unlock either invitation by that morning with any available answer');
   expect(await commands(page)).toEqual(prefix);
   const name = option === 'late' ? /^Everyone stays/ : option === 'cut' ? 'Ship it without the change' : option === 'ring' ? /^Ring / : 'Leave it';
   const button = call.getByRole('button', { name });
-  const choice = callChoices(replay(festival.config, prefix, festival.rules).state).find(choice => choice.option === option)!;
+  const choice = callChoices(held).find(choice => choice.option === option)!;
   if (choice.blocked) { await expect(button).toBeDisabled(); return; }
-  await button.click();
+  await button.press('Enter');
   await expect.poll(() => commands(page)).toEqual([...prefix, { type: 'answer', option }]);
 });
 

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { castName } from '../format';
 import { deliverFirstOrder, firstOrderMorning, freshFirstOrder, selectFirstEdition } from './firstOrder';
 import { firstOrderBayPoster, firstOrderMorningFrame, firstOrderStage } from './firstOrderScene';
+import { customerLook } from '../miniature/appearance';
+import { BEAT_MS } from './pressPull';
 import { BAYS, leaverPose } from './signatureTargets';
 
 describe('first order miniature uses the same morning', () => {
@@ -52,6 +54,25 @@ describe('first order miniature uses the same morning', () => {
     expect(stage.queue).toEqual([]);
     expect(stage.leavers).toEqual([]);
     expect(stage.clem).toEqual([.45, 0, 5.70]);
+  });
+  it('keeps each departing neighbour distinct all the way across the street', () => {
+    const stage = firstOrderStage(freshFirstOrder(), 'press');
+    const ids = deliverFirstOrder(freshFirstOrder())!.turnedAwayIds;
+    const looks = ids.map(id => customerLook(stage.queue.find(person => person.requestId === id)!.castId));
+    expect(new Set(looks.map(look => look.shirt)).size).toBe(looks.length);
+    expect(new Set(looks.map(look => look.style)).size).toBe(looks.length);
+    let closest = Infinity;
+    for (let ms = 0; ms <= BEAT_MS.walk + BEAT_MS.stagger * (ids.length - 1); ms += 10) {
+      const people = ids.map((_, i) => leaverPose(i, ms - i * BEAT_MS.stagger, false));
+      for (let i = 1; i < people.length; i++) {
+        const lead = people[i]!.at[0];
+        const behind = people[i - 1]!.at[0];
+        // The widest street frame ends at x = 3.98.
+        if (lead < 4) closest = Math.min(closest, lead - behind);
+      }
+    }
+    expect(closest).toBeGreaterThan(.69);
+    ids.forEach((_, i) => expect(leaverPose(i, BEAT_MS.walk, false).at[0]).toBeCloseTo(4.6));
   });
   it('walks a stable path and keeps feet still in reduced motion', () => {
     const middle = leaverPose(1, 1000, false);

@@ -82,6 +82,19 @@ for (const width of [320, 390, 1280]) test(`an edited commission remains exact t
   await expect(page.getByRole('button', { name: 'Approve proof & book', exact: true })).toHaveCount(0);
   await expect(desk.locator('.proof-desk__review')).toContainText('promise needs attention');
   expect(await saved(page)).toEqual(opening);
+  if (width === 390) {
+    await page.reload();
+    await page.getByRole('button', { name: 'Continue Authored proof', exact: true }).click();
+    await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+    await expect(desk.getByRole('textbox')).toHaveValue(headline);
+    await expect(print).toHaveAttribute('data-palette', 'river');
+    await expect(print).toHaveAttribute('data-treatment', 'third-ink');
+    await desk.getByRole('tab', { name: 'Finish', exact: true }).click();
+    await expect(required).not.toBeChecked();
+    await expect(desk.getByRole('button', { name: 'Review this proof', exact: true })).toBeDisabled();
+    expect(await saved(page)).toEqual(opening);
+    await required.focus();
+  }
   await page.keyboard.press('Space');
   await desk.getByRole('button', { name: 'Review this proof', exact: true }).focus();
   await page.keyboard.press('Enter');

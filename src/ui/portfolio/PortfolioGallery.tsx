@@ -3,12 +3,15 @@ import { CAST_BY_ID } from '../../engine/rules';
 import type { CompanyState } from '../../engine/types';
 import { credits, dayLabel } from '../format';
 import { artifactLabel, portfolioAt } from '../game/portfolio';
+import { PrintKeepsake } from './PrintKeepsake';
+import { printKeepsake } from '../game/printKeepsake';
 import { CampaignArtwork } from './Artwork';
 import { DesignedArtwork } from '../creative/DesignedArtwork';
 
 export function PortfolioGallery({ state, minute = state.minute, heading = 'The work you put into the world' }: { state: CompanyState; minute?: number; heading?: string }) {
   const id = useId();
   const pieces = useMemo(() => portfolioAt(state, minute).toReversed(), [state, minute]);
+  const visit = useMemo(() => printKeepsake(state, pieces, minute), [state, pieces, minute]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = pieces.find(p => p.jobId === selectedId) ?? pieces[0];
   const lent = selected && state.contracts.find(contract => contract.id === selected.contractId)?.project?.lentPiece;
@@ -30,6 +33,10 @@ export function PortfolioGallery({ state, minute = state.minute, heading = 'The 
           </dl>
         </div>
       </div>
+      {visit && (selected === visit.second || selected === visit.poster) && <details key={selected.jobId} className="keepsake-memory">
+        <summary>{visit.place === 'school' ? 'See the prints at Yara’s school' : 'See the prints at Clem’s anniversary'}</summary>
+        <PrintKeepsake visit={visit} />
+      </details>}
       {lent && <aside className="portfolio-loan" aria-label="Retained artwork on loan"><DesignedArtwork piece={lent.design} copy={lent.copy} label={lent.title} /><p><strong>Retained artwork on loan.</strong> Shown with this season’s new caption and invitation. Originally commissioned by {CAST_BY_ID[lent.castId]?.name} in Season {lent.sourceSeason}. Its artwork and copy are unchanged.</p></aside>}
       {pieces.length > 1 && <details className="portfolio-catalogue" open={pieces.length <= 6}>
         <summary>Browse all {pieces.length} delivered launches</summary>

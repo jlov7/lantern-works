@@ -4,7 +4,7 @@ import { FIRST_ORDER_RULES_VERSION, PRESS_CHOICE_RULES_VERSION } from '../../eng
 import { decodeShare, encodeShare } from '../persist';
 import { FIRST_SEASON } from '../screens/firstSeason';
 import { frameAt } from '../timeline';
-import { bookFirstOrder, deliverFirstOrder, firstOrderBuyers, firstOrderPromiseOutcome, freshFirstOrder, loadFirstOrder, replayFirstOrderPromise, selectFirstEdition, type FirstOrder } from './firstOrder';
+import { bookFirstOrder, deliverFirstOrder, firstOrderBuyers, firstOrderEditions, firstOrderPromiseOutcome, freshFirstOrder, loadFirstOrder, replayFirstOrderPromise, selectFirstEdition, type FirstOrder } from './firstOrder';
 
 import { computeMorningPlan } from './morningPlan';
 
@@ -137,14 +137,21 @@ describe('the two-morning promise', () => {
   it('judges both promises from the real results of the two editions', () => {
     const room = deliverFirstOrder(fresh)!;
     const band = deliverFirstOrder(bandDraft)!;
-    expect(firstOrderPromiseOutcome('clem', room)).toEqual({ kept: true, roomPrint: true, yaraReturns: false, yaraHasRoom: false });
-    expect(firstOrderPromiseOutcome('clem', band)).toEqual({ kept: false, roomPrint: false, yaraReturns: true, yaraHasRoom: true });
-    expect(firstOrderPromiseOutcome('yara', room)).toEqual({ kept: false, roomPrint: true, yaraReturns: false, yaraHasRoom: false });
-    expect(firstOrderPromiseOutcome('yara', band)).toEqual({ kept: true, roomPrint: false, yaraReturns: true, yaraHasRoom: true });
+    const yara = band.state.requests.find(item => item.day === 1 && item.castId === 'yara')!;
+    expect(firstOrderPromiseOutcome('clem', room)).toEqual({ kept: true, roomPrint: true, yaraReturns: false, yaraHasRoom: false, yaraOrderId: undefined });
+    expect(firstOrderPromiseOutcome('clem', band)).toEqual({ kept: false, roomPrint: false, yaraReturns: true, yaraHasRoom: true, yaraOrderId: yara.id });
+    expect(firstOrderPromiseOutcome('yara', room)).toEqual({ kept: false, roomPrint: true, yaraReturns: false, yaraHasRoom: false, yaraOrderId: undefined });
+    expect(firstOrderPromiseOutcome('yara', band)).toEqual({ kept: true, roomPrint: false, yaraReturns: true, yaraHasRoom: true, yaraOrderId: yara.id });
+    for (const edition of firstOrderEditions) {
+      const delivered = edition.id === 'room' ? room : band;
+      for (const promise of ['clem', 'yara'] as const) {
+        expect(firstOrderPromiseOutcome(promise, delivered).kept).toBe(edition.promise === promise);
+      }
+    }
     const order = band.state.requests.find(item => item.day === 1 && item.castId === 'yara')!;
     expect(order.status).toBe('waiting');
     const declined = { ...band, state: { ...band.state, requests: band.state.requests.map(req => req === order ? { ...req, status: 'declined' as const } : req) } };
-    expect(firstOrderPromiseOutcome('yara', declined)).toMatchObject({ kept: false, yaraHasRoom: false });
+    expect(firstOrderPromiseOutcome('yara', declined)).toMatchObject({ kept: false, yaraHasRoom: false, yaraOrderId: undefined });
   });
 
   it('returns to the press with the same proof details and promise', () => {

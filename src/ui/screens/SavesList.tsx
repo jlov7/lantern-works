@@ -4,10 +4,9 @@ import type { RunConfig } from '../../engine/types';
 import { deleteRun, loadRuns, subscribeRuns } from '../persist';
 import type { SavedRun } from '../schema';
 import { readSaveFacts, replayFingerprint } from '../resume';
-import { lastPlayed, olderSaves, type OlderSave, type SaveFacts } from './saves';
+import { lastPlayed, olderSaves, SAVE_PAGE_SIZE, type OlderSave, type SaveFacts } from './saves';
 
 export const UNDO_MS = 6000;
-const PAGE_SIZE = 8;
 
 const factKey = (r: SavedRun) => `${r.id}:${replayFingerprint(r)}`;
 
@@ -24,8 +23,8 @@ export function SavesList({ onResume, onStart, onRead }: { onResume: (run: Saved
   const [older, setOlder] = useState<OlderSave[]>(olderSaves);
   const [facts, setFacts] = useState<Map<string, SaveFacts | null>>(() => new Map());
   const [pending, setPending] = useState<SavedRun | null>(null);
-  const [visible, setVisible] = useState(PAGE_SIZE);
-  const [olderVisible, setOlderVisible] = useState(PAGE_SIZE);
+  const [visible, setVisible] = useState(SAVE_PAGE_SIZE);
+  const [olderVisible, setOlderVisible] = useState(SAVE_PAGE_SIZE);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [backup, setBackup] = useState<SavedRun | null>(null);
   const [ReplayBackup, setReplayBackup] = useState<typeof import('./ReplayBackup').ReplayBackup | null>(null);
@@ -175,6 +174,7 @@ export function SavesList({ onResume, onStart, onRead }: { onResume: (run: Saved
   };
 
   const available = runs.filter((r) => r.id !== pending?.id);
+  const count = available.length + older.length;
   const shown = available.slice(0, visible);
   if (!shown.length && !older.length && !pending && !deleteError) return null;
   return (
@@ -184,9 +184,9 @@ export function SavesList({ onResume, onStart, onRead }: { onResume: (run: Saved
       pointerDown.current = event.pointerId;
     }}>
       <h2 id="saved-h" ref={heading} tabIndex={-1}>
-        Your seasons
+        {count} {count === 1 ? 'season' : 'seasons'} in this browser
       </h2>
-      <p className="muted small">All seasons are kept in this browser. If storage fills up, new moves cannot be saved.</p>
+      <p className="muted small">If storage fills up, new moves cannot be saved.</p>
       {deleteError && <p className="banner" role="alert">{deleteError}</p>}
       {shown.length > 0 && (
         <ul className="saved-list" ref={list}>
@@ -226,7 +226,7 @@ export function SavesList({ onResume, onStart, onRead }: { onResume: (run: Saved
       )}
       {available.length > shown.length && <button type="button" className="btn btn-small" onClick={() => {
         focusAfter.current = available[visible]!.id;
-        setVisible(count => count + PAGE_SIZE);
+        setVisible(count => count + SAVE_PAGE_SIZE);
       }}>Show more seasons ({available.length - shown.length} remaining)</button>}
       {pending && (
         <div className="undo-bar" role="status">
@@ -260,7 +260,7 @@ export function SavesList({ onResume, onStart, onRead }: { onResume: (run: Saved
           </ul>
           {older.length > olderVisible && <button type="button" className="btn btn-small" onClick={() => {
             focusOlderAfter.current = olderVisible;
-            setOlderVisible(count => count + PAGE_SIZE);
+            setOlderVisible(count => count + SAVE_PAGE_SIZE);
           }}>Show more older seasons ({older.length - olderVisible} remaining)</button>}
         </>
       )}

@@ -1,13 +1,16 @@
 import type { JSX } from 'react';
+import { DanceFigure } from './DanceFigure';
 import { DesignedPrint } from '../creative/DesignedArtwork';
 import { CAST_BY_ID } from '../../engine/rules';
 import type { OfferSpec, Request, RunConfig } from '../../engine/types';
 import { artifactLabel, briefFor, seriesLabel, type AuthoredBrief, type Subject } from '../game/portfolio';
 import { neighbourLook } from '../world/looks';
+import { FoyerPrint } from '../foyer/FoyerPrint';
 import '../../styles/portfolio.css';
 
 /** Approved commissions retain their proof; ordinary launches use the street’s authored illustrations. */
 export function CampaignArtwork({ brief: b, launch = 1, launches = 1, miniature = false }: { brief: AuthoredBrief; launch?: number; launches?: number; miniature?: boolean }): JSX.Element {
+  if (b.foyer) return <FoyerPrint brief={b} miniature={miniature} />;
   if (b.proof) return <svg className="campaign-art campaign-authored" viewBox="0 0 100 100" aria-hidden={miniature || undefined} data-approach={b.project?.approach} data-artifact={artifactLabel(b, launch)}><DesignedPrint piece={b.proof.design.pieces[launch - 1]!} copy={b.proof.pieces[launch - 1]!.copy} label={artifactLabel(b, launch)} compact={miniature} /></svg>;
   if (b.project) return <ProjectArtwork brief={b} launch={launch} launches={launches} miniature={miniature} />;
   const cast = CAST_BY_ID[b.castId]!;
@@ -239,7 +242,7 @@ function SubjectArt({ subject: s, ink, accent, paper }: { subject: Subject; ink:
   if (s === 'lantern' || s === 'party') return <g><path d="M-77-44Q0-9 77-44" {...line} />{[-48, 0, 48].map((x, i) => <g key={x} transform={`translate(${x} ${i === 1 ? 5 : -8})`}><path d="M-18-26H18L23 25L0 40L-23 25Z" fill={i === 1 ? paper : accent} stroke={ink} strokeWidth={2} /><path d="M-18-26L0-36L18-26M0-26V40M-23 8H23M-5 40V53M5 40V53" stroke={ink} fill="none" strokeWidth={2} /></g>)}{s === 'party' && <path d="M-70 66L-40 39L-11 66L20 39L50 66L76 41" stroke={ink} fill="none" strokeWidth={7} />}</g>;
   if (s === 'film') return <g><rect x={-67} y={-43} width={134} height={90} rx={4} fill={ink} />{[-54, -27, 0, 27, 54].map(x => <g key={x}><rect x={x - 5} y={-37} width={10} height={7} fill={paper} /><rect x={x - 5} y={34} width={10} height={7} fill={paper} /></g>)}<rect x={-49} y={-22} width={98} height={48} fill={accent} /><path d="M-13-13L19 3L-13 20Z" fill={paper} /><path d="M-60 62H60" {...line} /></g>;
   if (s === 'mountain') return <g><path d="M-80 53L-14-65L28 5L48-34L85 53Z" fill={accent} stroke={ink} strokeWidth={3} /><path d="M-14-65L-38-23L-12-33L1-12L11-22Z" fill={paper} /><path d="M-31 53L-4 16L20 33L36 10L64 53" {...line} /><path d="M-14-65V-83H12L-14-73" fill={ink} stroke={ink} strokeWidth={2} /></g>;
-  if (s === 'dancer') return <g><circle cx={10} cy={-53} r={13} fill={ink} /><path d="M7-38L-4 8L-36 26L2 37L25 12L16-36Z" fill={accent} stroke={ink} strokeWidth={3} /><path d="M9-29L-34-52L-49-39M13-26L50-51L61-74M-3 30L-34 67M18 29L50 62L64 57" {...line} /></g>;
+  if (s === 'dancer') return <DanceFigure ink={ink} accent={accent} />;
   if (s === 'violin') return <g transform="rotate(25)"><path d="M-7-78H7V-26Q30-38 32-14Q16-9 29 4Q41 29 20 48Q0 63-20 48Q-41 29-29 4Q-16-9-32-14Q-30-38-7-26Z" fill={accent} stroke={ink} strokeWidth={3} /><path d="M0-71V43M-5-72V41M5-72V41M-16-6q-9 10 0 16M16-6q9 10 0 16M-10 29H10" {...line} /><path d="M45-66L41 65" stroke={ink} strokeWidth={4} /></g>;
   if (s === 'pot' || s === 'bottle') return <g>{s === 'pot' ? <path d="M-31-58H31V-35Q66-9 52 47Q0 76-52 47Q-66-9-31-35Z" fill={accent} stroke={ink} strokeWidth={3} /> : <><path d="M-16-43H16V-18L43-1V60H-43V-1L-16-18Z" fill={paper} stroke={ink} strokeWidth={3} /><rect x={-18} y={-62} width={36} height={19} fill={ink} /><rect x={-31} y={9} width={62} height={35} fill={accent} /><circle cy={26} r={11} fill="none" stroke={ink} strokeWidth={2} /></>}<path d="M-24-53H24M-40 39Q0 58 40 39" {...line} /></g>;
   if (s === 'scissors' || s === 'needle' || s === 'key') return <g transform="rotate(-28)">{s === 'scissors' ? <><circle cx={-22} cy={37} r={21} fill={paper} stroke={ink} strokeWidth={4} /><circle cx={24} cy={37} r={21} fill={paper} stroke={ink} strokeWidth={4} /><path d="M-12 19L33-65L8 10L-28-64L12 18" fill={accent} stroke={ink} strokeWidth={3} /></> : s === 'key' ? <><circle cy={-35} r={28} fill={accent} stroke={ink} strokeWidth={3} /><circle cy={-35} r={12} fill={paper} /><path d="M-5-7H8V60H29V46H8V29H25V16H8" fill={accent} stroke={ink} strokeWidth={3} /></> : <><path d="M0 73Q-14-51-5-69Q0-82 5-69Q14-51 0 73Z" fill={paper} stroke={ink} strokeWidth={2} /><ellipse cy={-58} rx={3} ry={10} fill={ink} /><path d="M0-59Q-42-86-53-46Q-58-12-27-8Q17-4 39 40" {...line} /></>}</g>;

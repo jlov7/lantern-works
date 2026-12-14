@@ -45,6 +45,12 @@ export function JazzStorefront({ visible, children, framing = 'window', world, a
       <img src={jazzWindow} alt="" width="1440" height="811" onLoad={event => {
         void event.currentTarget.decode().then(() => { setReady(true); onBackdropReady?.(); }, () => undefined);
       }} />
+      <svg className="clem-window-sign" viewBox="0 0 720 90" aria-hidden="true" focusable="false">
+        <path fill="none" stroke="currentColor" strokeWidth="2" d="M27 9H693Q694 23 709 24V65Q694 66 693 81H27Q26 66 11 65V24Q26 23 27 9Z" />
+        <path fill="currentColor" d="M38 45L46 38L54 45L46 52ZM666 45L674 38L682 45L674 52Z" />
+        <path fill="none" stroke="currentColor" strokeWidth="2" d="M61 45H188M81 37H168M81 53H168M532 45H659M552 37H639M552 53H639" />
+        <text x="360" y="58" textAnchor="middle" fill="currentColor" fontFamily="var(--font-sign)" fontSize="40">Clem’s Jazz Bar</text>
+      </svg>
       {visible && children}
     </div>
   </figure>;

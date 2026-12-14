@@ -1,17 +1,10 @@
 import { useEffect, useId, useRef, useState, type JSX } from 'react';
 import { Modal } from './Dialogs';
 import { HandbookButton } from './HandbookButton';
+import type { Prefs } from './persist';
 
 export type Speed = 0.5 | 1 | 2 | 4;
 export type MotionPref = 'system' | 'reduce' | 'full';
-
-/** Player settings shown in SettingsDialog. Storage is the caller's job. */
-export interface SettingsPrefs {
-  speed: Speed;
-  sound: boolean;
-  motion: MotionPref;
-  studioView?: 'miniature' | 'illustrated';
-}
 
 const SPEEDS: Speed[] = [0.5, 1, 2, 4];
 const MOTIONS: { id: MotionPref; label: string }[] = [
@@ -21,9 +14,9 @@ const MOTIONS: { id: MotionPref; label: string }[] = [
 ];
 
 export interface SettingsDialogProps {
-  prefs: SettingsPrefs;
+  prefs: Prefs;
   /** Called with the whole new settings object on every change. */
-  onChange: (prefs: SettingsPrefs) => void;
+  onChange: (prefs: Prefs) => void;
   onReplayTutorial: () => void;
   /** Called after the player confirms. */
   onDeleteAllSaves: () => void;
@@ -66,6 +59,10 @@ export function SettingsDialog({ prefs, onChange, onReplayTutorial, onDeleteAllS
       <label className="setting setting-check">
         <input type="checkbox" checked={prefs.sound} onChange={(e) => onChange({ ...prefs, sound: e.target.checked })} />
         Sound
+      </label>
+      <label className="setting setting-check">
+        <input type="checkbox" checked={prefs.christmas === true} onChange={event => onChange({ ...prefs, christmas: event.currentTarget.checked })} />
+        Christmas setting
       </label>
       <fieldset className="setting">
         <legend>Studio view</legend>

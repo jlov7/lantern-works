@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { RULES } from '../src/engine/rules';
 import { applyCommand, createRun, replay } from '../src/engine/sim';
 import type { Command } from '../src/engine/types';
 
@@ -36,8 +37,8 @@ async function load(page: Page, commands: Command[], eveningDay?: number) {
   await page.getByRole('button', { name: `${state.state.finished ? 'Look back at' : 'Continue'} Festival payoff`, exact: true }).click();
 }
 
-for (const width of [320, 390, 1280]) test(`the native Festival evening foregrounds the courtyard payoff at ${width}px`, async ({ page }, info) => {
-  await page.setViewportSize({ width, height: 844 });
+for (const width of [320, 382, 1280]) test(`the native Festival evening foregrounds the courtyard payoff at ${width}px`, async ({ page }, info) => {
+  await page.setViewportSize({ width, height: width === 382 ? 580 : 844 });
   await load(page, tape.commands, 7);
   const payoff = page.locator('.evening .commission-payoff');
   await expect(payoff).toHaveAttribute('data-payoff-phase', 'delivered');
@@ -56,6 +57,20 @@ for (const width of [320, 390, 1280]) test(`the native Festival evening foregrou
   await payoff.screenshot({ path: info.outputPath(`courtyard-payoff-${width}.png`) });
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lantern.runs.v1')!)[0]);
   expect(saved.commands).toEqual(tape.commands);
+  const { state } = replay(tape.config, tape.commands, tape.rules);
+  const deadline = state.jobs.find(job => job.id === 'c21-l1')!;
+  expect(deadline.dueAt).toBe(8 * RULES.minutesPerDay);
+  expect(deadline.status).toBe('delivered');
+  await expect(page.getByText('Also delivered on time today: Saturday sourdough.')).toBeVisible();
+  const otherPrints = page.getByRole('list', { name: 'Other prints delivered today' });
+  await expect(otherPrints).toBeHidden();
+  await page.getByText('The day in full, including other prints', { exact: true }).press('Enter');
+  await expect(otherPrints.locator('figcaption')).toHaveText(['Saturday sourdough', 'Your next cup', 'Clay in the courtyard']);
+  await expect(otherPrints.locator('[data-delivered-print="c21-l1"] svg.campaign-art')).toBeVisible();
+  const next = page.getByRole('button', { name: "Review tomorrow's window", exact: true });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await next.press('Enter');
+  await expect(page.getByRole('heading', { name: 'At the window', exact: true })).toBeVisible();
 });
 
 test('the native archive completion gets its artifact and earned consequence on Day 5', async ({ page }, info) => {

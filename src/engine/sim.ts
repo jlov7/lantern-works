@@ -1,10 +1,11 @@
 // The authoritative simulation. Minute-stepped, deterministic, integer-only.
 // State is only ever changed through applyCommand; replay(config, commands) rebuilds any run.
+import { SPARE_CHAIR_CONFIG, SPARE_CHAIR_OFFERS, SPARE_CHAIR_VISIT, spareChairArrivals } from './spareChair';
 import { allocate, counterOffer, react, validateOffer, type Reaction } from './demand';
 import { NEWS, type Effect, type NewsOption } from './news';
 import { drawBp, drawInt } from './rng';
 import { CAST, CAST_BY_ID, PRESETS, RULES, SEGMENTS, phaseFor, scenarioById } from './rules';
-import { hasAuthorshipRules, hasCareerRules, hasCreativePromiseRules, hasFirstOrderRules, hasStudioRules, supportsRulesVersion } from './versions';
+import { hasAuthorshipRules, hasCareerRules, hasCreativePromiseRules, hasFirstOrderRules, hasStudioRules, supportsRulesVersion, SPARE_CHAIR_RULES_VERSION } from './versions';
 import { nightCalendar, profileBriefMinutes, projectBlocked, projectBrief, projectIntroductions, projectQuote, type ProjectQuote } from './projects';
 import { validateDesign, type ApprovedProof, type CreativeIntention } from './design';
 import { approveOrdinaryProof, creativePromise, ordinaryBrief, stampOrdinaryBrief } from './ordinary';
@@ -93,6 +94,8 @@ function visitsSoFar(s: CompanyState): Map<string, number> {
  * word of mouth, flyers and street news add to them, and a poor reputation keeps some away.
  */
 export function arrivalsFor(s: CompanyState, day: number): Request[] {
+  const chapter = spareChairArrivals(s, day);
+  if (chapter) return chapter;
   const scenario = getScenario(s.config.scenarioId);
   const phase = phaseFor(scenario, day);
   const key = [RULES.tapeVersion, s.config.seed, s.config.scenarioId, day];
@@ -260,6 +263,8 @@ function lead(id: string, name: string): Resource {
 export function createRun(config: RunConfig, rulesVersion: string = RULES.version): CompanyState {
   if (!supportsRulesVersion(rulesVersion)) throw new Error(`Unsupported rules version: ${rulesVersion}`);
   getScenario(config.scenarioId);
+  if (config.opening === 'spare-chair' && (rulesVersion !== SPARE_CHAIR_RULES_VERSION || config.scenarioId !== SPARE_CHAIR_CONFIG.scenarioId
+      || config.seed !== SPARE_CHAIR_CONFIG.seed || config.continuation)) throw new Error('The spare chair requires its dedicated Main Street opening.');
   if (config.opening === 'clem-first-order' && (!hasFirstOrderRules(rulesVersion)
       || config.scenarioId !== 'main-street' || config.seed !== 'first-season' || config.continuation)) {
     throw new Error('Clem’s first order requires the dedicated Main Street opening.');
@@ -549,6 +554,9 @@ export function applyCommand(state: CompanyState, cmd: Command): CommandResult {
       const reaction = reactionFor(s, req);
       let offer: OfferSpec;
       let price: number;
+      if (cmd.edition !== undefined && (cmd.edition !== 'doors' || s.config.opening !== 'spare-chair' || req.id !== SPARE_CHAIR_VISIT)) {
+        return reject(state, 'Only Bea offers two door prints for the foyer.');
+      }
       if (cmd.counter) {
         const c = req.offer ? null : counterOffer(reaction, s.menu);
         if (!c) return reject(state, 'They have not named a price for anything on the window.');
@@ -557,7 +565,7 @@ export function applyCommand(state: CompanyState, cmd: Command): CommandResult {
         s.modifiers.push({ kind: 'wtp', segment: req.segment, percent: -RULES.counter.wtpDropPercent, fromDay: d + 1, toDay: d + RULES.counter.days });
       } else {
         if (reaction.kind !== 'buy') return reject(state, 'They will not buy anything on the window as it stands.');
-        offer = { ...reaction.offer };
+        offer = { ...(cmd.edition === 'doors' ? SPARE_CHAIR_OFFERS.doors : reaction.offer) };
         price = offer.price;
       }
       const blocked = makerBlocked(s, cmd.maker);
@@ -565,6 +573,7 @@ export function applyCommand(state: CompanyState, cmd: Command): CommandResult {
       const design = cmd.design ?? (hasCareerRules(s.rulesVersion) ? ordinaryBrief(req, offer)?.defaultDesign : undefined);
       const { proof, errors } = approveOrdinaryProof(req, offer, design, cmd.intention);
       if (errors.length) return reject(state, errors[0]!);
+      if (cmd.edition === 'doors') req.offer = offer;
       acceptOrder(s, req, offer, price, { ...(cmd.maker !== undefined ? { maker: cmd.maker } : {}), ...(cmd.counter ? { counter: cmd.counter } : {}), ...(proof ? { proof } : {}), ...(cmd.intention ? { intention: cmd.intention } : {}) });
       break;
     }

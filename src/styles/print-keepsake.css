@@ -1,0 +1,63 @@
+.print-keepsake {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: clamp(.6rem, 2vw, 1.4rem);
+  align-items: center;
+  max-width: 56rem;
+  margin: .55rem auto .8rem;
+  color: var(--ui-ink);
+  text-align: left;
+}
+.print-keepsake[data-place="school"] { --scene: url('../ui/atelier/assets/dance-class.webp'); }
+.print-keepsake[data-place="jazz"] { --scene: url('../ui/atelier/assets/anniversary-wave.webp'); }
+.keepsake-wall {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  background: var(--scene) center / cover,
+    radial-gradient(ellipse at 72% 40%, #bc843b, #235343 65%);
+  box-shadow: 0 2px 0 #a47441, 0 4px 9px #30201836;
+  border-radius: 3px;
+}
+.keepsake-wall > div { position: absolute; filter: drop-shadow(1px 2px 2px #130c08ac); }
+.keepsake-wall .campaign-art { width: 100%; display: block; }
+.keepsake-wall .campaign-authored { aspect-ratio: 1; }
+.keepsake-poster { top: 7%; left: 4.8%; width: 25%; transform: rotate(-4deg); }
+.keepsake-second { top: 48%; left: 6%; width: 22.5%; transform: rotate(3deg); }
+[data-place="jazz"] .keepsake-poster { left: 70.6%; transform: rotate(3deg); }
+[data-place="jazz"] .keepsake-second { top: 54%; left: 71.5%; width: 24.5%; transform: rotate(-2deg); }
+.keepsake-wall .opening-ticket { position: absolute; top: 44%; left: 74%; width: 17%; transform: rotate(-8deg); }
+.keepsake-wall > div::after {
+  position: absolute;
+  content: '';
+  top: -1%;
+  left: 49%;
+  width: 6%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 25%, #fff8cc, #be8534 35%, #693717 72%);
+  box-shadow: 0 1px 2px #3f2516;
+}
+.payoff-body > .print-keepsake { grid-template-columns: minmax(0, 1fr); margin: 0; gap: .8rem; }
+@media (min-width: 601px) {
+  .payoff-body > .print-keepsake { grid-area: 1 / 2 / span 2; place-self: start center; width: 100%; max-width: clamp(22rem, 150svh - 38rem, 48rem); }
+  .payoff-body > .print-keepsake + .print-lift { grid-area: 1 / 1; align-self: end; }
+  .payoff-body > .print-keepsake ~ .payoff-words { align-self: start; }
+}
+@media (max-height: 670px) and (max-width: 600px) {
+  .payoff-delivery:has(.print-keepsake) .payoff-heading { padding-block: .5rem .1rem; }
+  .payoff-delivery:has(.print-keepsake) h3 { font-size: 1.22rem; }
+  .payoff-body > .print-keepsake { gap: .55rem; }
+}
+.print-keepsake figcaption { overflow-wrap: anywhere; }
+.print-keepsake p { margin: 0; }
+.print-keepsake .keepsake-caption, .print-keepsake .keepsake-signature { color: var(--ui-ink-soft); font: .94rem/1.4 var(--font-body); }
+.print-keepsake .keepsake-line { margin: .4rem 0; font: clamp(1.15rem, 1.72vw, 1.55rem)/1.32 var(--font-sign); text-wrap: pretty; }
+.keepsake-memory { margin: .8rem 0; }
+.keepsake-memory summary { cursor: pointer; min-height: 44px; padding-block: .65rem; text-decoration: underline; text-underline-offset: .2em; }
+.keepsake-memory .print-keepsake { background: var(--ui-paper); padding: .8rem; }
+@media (max-width: 760px) {
+  .print-keepsake { grid-template-columns: minmax(0, 1fr); max-width: 30rem; }
+}
+@container (width < 36rem) {
+  .print-keepsake { grid-template-columns: minmax(0, 1fr); }
+}

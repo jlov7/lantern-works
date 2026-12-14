@@ -35,6 +35,7 @@ async function playEvening(page: Page, buyers: string[], expectedCount: number, 
   await expect(review).toBeVisible();
 
   await page.getByRole('button', { name: 'Lantern Works: back to the street map' }).click();
+  await page.getByText('Short visits and practice', { exact: true }).click();
   await page.getByRole('link', { name: 'Decision practice', exact: true }).click();
 }
 
@@ -47,6 +48,7 @@ test('compare player-made endings at all three difficulties from the same Festiv
     localStorage.setItem('lantern.prefs.v1', JSON.stringify({ sound: false, motion: 'reduce' }));
   });
   await page.goto('/');
+  await page.getByText('Short visits and practice', { exact: true }).click();
   await page.getByRole('link', { name: 'Decision practice', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'What will you protect?' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Wren and Bea' })).toBeVisible();

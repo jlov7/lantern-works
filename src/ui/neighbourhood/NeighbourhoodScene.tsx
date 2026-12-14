@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { CustomerPortrait } from '../atelier/AtelierWindow';
 import { castName } from '../format';
 import street from '../atelier/assets/window.webp';
+import winterWindow from './assets/christmas-window.webp';
 import clem from '../atelier/assets/clem.webp';
 import mara from '../atelier/assets/mara.webp';
 import hugo from '../atelier/assets/hugo.webp';
@@ -25,18 +26,19 @@ const modeCopy: Record<Mode, string> = {
   unfinished: 'The work is still finding its place.',
 };
 
-export function NeighbourhoodScene({ locations, mode, eventName, eventNote, reducedMotion, hosts = [] }: { locations: NeighbourhoodLocation[]; mode: Mode; eventName: string; eventNote?: string; reducedMotion: boolean; hosts?: { castId: string }[] }) {
+export function NeighbourhoodScene({ locations, mode, eventName, eventNote, reducedMotion, christmas = false, hosts = [] }: { locations: NeighbourhoodLocation[]; mode: Mode; eventName: string; eventNote?: string; reducedMotion: boolean; christmas?: boolean; hosts?: { castId: string }[] }) {
   const available = locations.filter(location => location.earned);
   const [motionSkipped, setMotionSkipped] = useState(false);
   const [selectedId, setSelectedId] = useState(() => available[0]?.placeId);
   const selected = available.find(location => location.placeId === selectedId) ?? available[0];
   const stagedHosts = selected && !selected.privateKeepsake && !selected.featured && !selected.lent ? hosts.filter(host => selected.eventPiece || host.castId === selected.castId) : [];
   const credits = selected ? selected.contributors?.length ? selected.contributors : [selected.castId] : [];
+  const shop = christmas ? winterWindow : street;
   useEffect(() => { if (selected && selected.placeId !== selectedId) setSelectedId(selected.placeId); }, [selected, selectedId]);
   return <section className="neighbourhood" data-mode={mode} data-reduced-motion={reducedMotion || undefined} aria-label={eventName}>
     <header className="neighbourhood-heading"><h2>{eventName}</h2><p>{eventNote ?? modeCopy[mode]}</p></header>
     {available.length > 1 && <nav className="neighbourhood-nav" aria-label="View the work"><p>Look around · {available.length} pieces</p><div>{available.map(location => <button key={location.placeId} type="button" aria-pressed={location.placeId === selected?.placeId} onClick={() => { if (location.placeId !== selected?.placeId) { setMotionSkipped(false); setSelectedId(location.placeId); } }}><span>{location.place}<small>{location.title}</small></span></button>)}</div></nav>}
-    <div className="neighbourhood-scene" data-scene-motion={!reducedMotion && !motionSkipped || undefined} style={{ backgroundImage: `url(${selected ? selected.featured ? street : selected.lent ? jazzScene : mode === 'courtyard' ? courtyardScene : mode === 'open-studios' ? openStudiosScene : selected.privateKeepsake ? street : scenes[selected.castId] ?? street : street})` }}>
+    <div className="neighbourhood-scene" data-scene-motion={!reducedMotion && !motionSkipped || undefined} style={{ backgroundImage: `url(${selected ? selected.featured ? shop : selected.lent ? jazzScene : mode === 'courtyard' ? courtyardScene : mode === 'open-studios' ? openStudiosScene : selected.privateKeepsake ? shop : scenes[selected.castId] ?? shop : shop})` }}>
       <div className="neighbourhood-scrim" />
       {mode === 'trail' && <div className="neighbourhood-trail" aria-hidden="true" />}
       {selected ? <>

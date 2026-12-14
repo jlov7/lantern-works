@@ -42,8 +42,14 @@
 
 /* Interface materials are independent of the miniature's dusk palette. */
 :root {
+  --lw-night: #14231f;
+  --lw-walnut: #472614;
+  --lw-brass: #f3c578;
+  --lw-linen: #f4e6ca;
+  --lw-ink: #203943;
+  --lw-poppy: #b74731;
   --ui-stage: #192c27;
-  --ui-ground: #14231f;
+  --ui-ground: var(--lw-night);
   --ui-deep: #20382f;
   --ui-surface: #2b463a;
   --ui-edge: #526d59;

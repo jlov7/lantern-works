@@ -1,6 +1,6 @@
 import { createRoot, extend, unmountComponentAtNode, useFrame, useThree } from '@react-three/fiber';
 import { createElement, useEffect, useLayoutEffect, useRef } from 'react';
-import { ACESFilmicToneMapping, BoxGeometry, CanvasTexture, CircleGeometry, ConeGeometry, DirectionalLight, Fog, Group, HemisphereLight, InstancedMesh, Mesh, MeshStandardMaterial, PCFShadowMap, PlaneGeometry, PointLight, SpotLight, SRGBColorSpace, type WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, BoxGeometry, CanvasTexture, CircleGeometry, ConeGeometry, DirectionalLight, Fog, Group, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFShadowMap, PlaneGeometry, PointLight, SpotLight, SRGBColorSpace, type WebGLRenderer } from 'three';
 import { MaterialProvider, BatchedStudio } from './materials';
 import { Studio, loadWorkerSignFont } from './Studio';
 import type { CameraView, miniatureScene } from './adapter';
@@ -21,7 +21,7 @@ const scope = self as unknown as {
   close: () => void;
   onmessage: ((event: MessageEvent<Message>) => void) | null;
 };
-extend({ BoxGeometry, CircleGeometry, ConeGeometry, DirectionalLight, Fog, Group, HemisphereLight, InstancedMesh, Mesh, MeshStandardMaterial, PlaneGeometry, PointLight, SpotLight });
+extend({ BoxGeometry, CircleGeometry, ConeGeometry, DirectionalLight, Fog, Group, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, SpotLight });
 let root: ReturnType<typeof createRoot> | undefined;
 let canvas: OffscreenCanvas | undefined;
 let renderer: WebGLRenderer | undefined;
@@ -65,7 +65,7 @@ function Rig({ data }: { data: Frame }) {
     camera.position.copy(target).add(offset); camera.lookAt(target); camera.updateProjectionMatrix();
     invalidate();
   }, [camera, invalidate, data, scene, size.width, size.height]);
-  const shadows = JSON.stringify([data.view === 'work', scene.people, scene.neighbours, scene.desks.map(desk => desk.id), scene.surfaces.filter(art => art.visible).map(art => [art.key, art.at]), scene.wall.map(piece => piece.jobId), scene.kit, scene.scenarioId, scene.learning?.label, data.keys]);
+  const shadows = JSON.stringify([data.view === 'work', data.focusedJob, scene.people, scene.neighbours, scene.desks.map(desk => desk.id), scene.surfaces.filter(art => art.visible).map(art => [art.key, art.at]), scene.wall.map(piece => piece.jobId), scene.kit, scene.scenarioId, scene.learning?.label, data.keys]);
   // oxlint-disable-next-line react/immutability -- Three owns this mutable renderer API.
   useEffect(() => { gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; invalidate(); }, [shadows, invalidate, gl]);
   useFrame(({ scene: room }) => {
@@ -137,9 +137,9 @@ function TextureCommit({ serial, keys }: { serial: number; keys: string[] }) {
 // oxlint-disable-next-line react/only-export-components -- This module is a worker entry, not a fast-refresh boundary.
 function Room({ data }: { data: Frame }) {
   return <>
-    <RoomLights scene={data.scene} />
+    <RoomLights scene={data.scene} firstOrder={!!data.stage} />
     <MaterialProvider>
-      <BatchedStudio><Studio scene={data.scene} textures={textures} cutaway={data.view === 'work'} firstOrder={!!data.stage} reducedMotion={data.reducedMotion} /></BatchedStudio>
+      <BatchedStudio><Studio scene={data.scene} textures={textures} cutaway={data.view === 'work'} firstOrder={!!data.stage} reducedMotion={data.reducedMotion} focusedJob={data.focusedJob} /></BatchedStudio>
       {data.stage && <SignatureLayer stage={data.stage} textures={textures} read={readSignature} />}
     </MaterialProvider>
     <Rig data={data} />

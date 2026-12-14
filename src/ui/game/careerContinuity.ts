@@ -3,7 +3,8 @@ import { NEWS } from '../../engine/news';
 import { ordinaryRequestLine } from '../../engine/ordinary';
 import { CAST_BY_ID } from '../../engine/rules';
 import { newsOptions } from '../../engine/sim';
-import type { CareerStage, CompanyState, News, OfferSpec, Request } from '../../engine/types';
+import { spareChairScene } from '../../engine/spareChair';
+import type { CareerStage, CompanyState, News, OfferSpec, Request, RunConfig } from '../../engine/types';
 
 type Context = Pick<CompanyState, 'config' | 'rulesVersion'>;
 type LaterStage = Exclude<CareerStage, 'opening'>;
@@ -124,4 +125,25 @@ export function laterRequestCopy(context: Context, request: Request, offer?: Off
     return null;
   }
   return RECURRING[request.castId]?.[request.lineIndex] ?? null;
+}
+
+/** Describe the orders from this chapter and the relationship in the actual next-season save. */
+export function spareChairHandoff(state: CompanyState, next: RunConfig | null) {
+  const scene = spareChairScene(state);
+  const relationship = next?.continuation?.relationships.find(entry => entry.castId === 'bea');
+  if (!scene?.visit || !relationship) return null;
+  const delivered = scene.prints.filter(print => print.status === 'delivered').length;
+  const complete = delivered > 0 && delivered === scene.prints.length;
+  const print = complete
+    ? scene.edition === 'doors' ? 'You delivered both of Bea’s door prints.' : 'You delivered Bea’s table notice.'
+    : delivered > 0 ? 'One of Bea’s two door prints went out.' : scene.prints.length > 0 ? 'The foyer order missed its deadline.' : 'You passed on Bea’s foyer order.';
+  const nextSeason = relationship.lost
+    ? complete ? 'You lost Bea later in the season. She starts the next season off your customer list.' : 'Bea starts the next season off your customer list.'
+    : relationship.regular
+      ? complete ? 'Bea starts next season as a regular.' : 'Bea became a regular through other work.'
+      : 'Bea can return for a new order on the usual terms.';
+  const reservation = relationship.regular && !relationship.lost
+    ? 'If Bea comes back and can wait for the work, you can offer her a later studio slot.'
+    : 'Future studio slots are reserved for active regulars.';
+  return { print, nextSeason, reservation };
 }

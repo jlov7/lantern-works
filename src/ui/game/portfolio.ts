@@ -1,5 +1,6 @@
 import type { ApprovedProof } from '../../engine/design';
 import { contractProof, ordinaryBrief, ordinaryRequestLine } from '../../engine/ordinary';
+import { SPARE_CHAIR_POSTER, SPARE_CHAIR_VISIT } from '../../engine/spareChair';
 import { AUTHORSHIP_RULES_VERSION } from '../../engine/versions';
 import { CAST_BY_ID, PRESETS, RULES } from '../../engine/rules';
 import { APPROACHES, projectFor, approachFor, nightCalendar, nightResult, projectRecords, type ProjectRecord } from '../../engine/projects';
@@ -20,6 +21,7 @@ export interface AuthoredBrief {
   accent: string;
   project?: ProjectIdentity;
   proof?: ApprovedProof;
+  foyer?: 'poster' | 'table' | 'cinema-door' | 'shop-door';
   festivalSet?: boolean;
   event?: { name: string; day: number; careful: boolean; festival: boolean };
   story?: 'mara' | 'eli' | 'hugo' | 'clem' | 'oscar' | 'party';
@@ -102,9 +104,23 @@ const PROJECT_BRIEFS: Record<ProjectApproach, Line> = {
   trail: ['Light the street', 'lantern', 'A programme connecting the commissioned hosts.'],
 };
 
-export function briefFor(request: Request, offer = request.offer, config?: RunConfig, proof?: ApprovedProof, rulesVersion = AUTHORSHIP_RULES_VERSION): AuthoredBrief {
+export function briefFor(request: Request, offer = request.offer, config?: RunConfig, proof?: ApprovedProof, rulesVersion = AUTHORSHIP_RULES_VERSION, launchIndex = 0): AuthoredBrief {
   const cast = CAST_BY_ID[request.castId]!;
   const visual = BRIEF_IDENTITIES[request.castId]!;
+  if (request.id === SPARE_CHAIR_POSTER || request.id === SPARE_CHAIR_VISIT) {
+    const foyer = request.id === SPARE_CHAIR_POSTER ? 'poster' : offer?.launches !== 2 ? 'table' : launchIndex === 0 ? 'cinema-door' : 'shop-door';
+    const pieces = {
+      poster: ['The spare chair', 'film', 'An afternoon matinee at The Little Cinema.'],
+      table: ['Mending at this table', 'yarn', 'Bring a loose button or a torn cuff.'],
+      'cinema-door': ['This way to the mending table', 'needle', 'From the cinema door, follow the thread.'],
+      'shop-door': ['Mending in the cinema foyer', 'yarn', 'From the knit shop, cross to The Little Cinema.'],
+    } satisfies Record<NonNullable<AuthoredBrief['foyer']>, Line>;
+    const [headline, subject, detail] = pieces[foyer];
+    return { castId: request.castId, family: visual.family, ink: visual.ink, paper: visual.paper, accent: visual.accent,
+      foyer, headline, subject, detail, request: foyer === 'poster'
+        ? 'Mum always kept a folding chair in the foyer. Could you put it on the poster for our matinee?'
+        : 'I saw the chair on Mina’s poster. I can bring my mending basket. Could you print a notice for the table, or a pair for our doors?' };
+  }
   const line = visual.lines[request.lineIndex] ?? visual.lines[0]!;
   const fixed = request.source === 'news' && offer ? NEWS_BRIEFS[offer.name] : undefined;
   const premiere = request.source === 'news' && offer?.name === 'Premiere rush' ? PREMIERES[request.castId] : undefined;
@@ -190,7 +206,7 @@ function pieceFor(state: CompanyState, job: Job, minute: number, index: Index): 
     return workers.length ? [`${stage === 'produce' ? 'Made' : stage === 'brief' ? 'Briefed' : stage === 'finish' ? 'Finished' : 'Reworked'} by ${workers.join(' and ')}`] : [];
   });
   const deliveredAt = job.deliveredAt !== null && job.deliveredAt <= minute ? job.deliveredAt : null;
-  return { jobId: job.id, contractId: contract.id, requestId: request.id, castId: job.castId, brief: briefFor(request, contract.offer, state.config, contractProof(contract), state.rulesVersion), offer: contract.offer, price: contract.price, launch: job.launchIndex + 1, launches: contract.offer.launches, deliveredAt, day: deliveredAt === null ? null : Math.max(0, Math.ceil(deliveredAt / RULES.minutesPerDay) - 1), route: stages.join(' · ') || 'Production has not started', deliveredInOrder, complete: deliveredInOrder === contract.jobIds.length };
+  return { jobId: job.id, contractId: contract.id, requestId: request.id, castId: job.castId, brief: briefFor(request, contract.offer, state.config, contractProof(contract), state.rulesVersion, job.launchIndex), offer: contract.offer, price: contract.price, launch: job.launchIndex + 1, launches: contract.offer.launches, deliveredAt, day: deliveredAt === null ? null : Math.max(0, Math.ceil(deliveredAt / RULES.minutesPerDay) - 1), route: stages.join(' · ') || 'Production has not started', deliveredInOrder, complete: deliveredInOrder === contract.jobIds.length };
 }
 
 /** The same command tape always reconstructs the same pieces, with no final-state deliveries leaking into playback. */

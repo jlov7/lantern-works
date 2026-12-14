@@ -5,6 +5,7 @@ import { supportsRulesVersion } from './engine/versions';
 import type { CompanyState, RunConfig } from './engine/types';
 import { connectBridge } from './ui/advisor';
 import { decodeShare, loadRuns } from './ui/persist';
+import { isFestivalCaseSave } from './ui/game/festivalCaseRoute';
 import { replayFingerprint, resumeRun } from './ui/resume';
 import type { SavedRun } from './ui/schema';
 import { Title } from './ui/Title';
@@ -24,7 +25,11 @@ const loadEnd = () => import('./ui/EndScreen').then((m) => (endModule = m));
 /** Bumped on every navigation, so an end screen that finishes loading after the player went elsewhere is dropped. */
 let navSeq = 0;
 
-type Screen = { kind: 'title'; notice: string | null } | { kind: 'first-order'; promiseStory: boolean } | { kind: 'resuming'; run: SavedRun } | { kind: 'game'; run: RunInitial } | { kind: 'end'; state: CompanyState; meta: RunMeta };
+type Screen = { kind: 'title'; notice: string | null } | { kind: 'first-order'; promiseStory: boolean } | { kind: 'resuming'; run: SavedRun; fullStudio?: true } | { kind: 'game'; run: RunInitial } | { kind: 'end'; state: CompanyState; meta: RunMeta };
+
+function inFoyer(run: RunInitial): boolean {
+  return run.state.config.opening === 'spare-chair' && !run.meta.fullStudio && run.state.day <= 2 && !run.state.call && !run.state.finished;
+}
 
 function clearHash(): void {
   const url = new URL(location.href);
@@ -47,11 +52,17 @@ function screenTitle(screen: Screen): string {
 const ClemCommission = lazy(() => import('./ui/clem/ClemCommission'));
 const FirstOrder = lazy(() => import('./ui/clem/FirstOrder'));
 const DecisionPractice = lazy(() => import('./ui/screens/DecisionPractice'));
+const OneMoreRun = lazy(() => import('./ui/screens/OneMoreRun'));
+const FestivalPromises = lazy(() => import('./ui/screens/FestivalPromises'));
+const SpareChair = lazy(() => import('./ui/foyer/SpareChair'));
 
 export function App(): JSX.Element | null {
   const route = new URLSearchParams(location.search);
   if (!location.hash && route.get('practice') === 'decision') {
-    return <Suspense fallback={<main className="title" aria-busy="true"><p role="status">Opening decision practice…</p></main>}><DecisionPractice /></Suspense>;
+    // Open the requested rehearsal without first fetching the practice library.
+    const rehearsal = route.get('case');
+    const Practice = rehearsal === 'one-more' ? OneMoreRun : rehearsal === 'two-promises' ? FestivalPromises : DecisionPractice;
+    return <Suspense fallback={<main className="title" aria-busy="true"><p role="status">Opening decision practice…</p></main>}><Practice /></Suspense>;
   }
   if (route.get('commission') === 'clem') {
     return <Suspense fallback={<main className="title" aria-busy="true"><p role="status">Opening the printshop…</p></main>}><ClemCommission /></Suspense>;
@@ -81,9 +92,9 @@ function SeasonApp(): JSX.Element | null {
     cancelNavigation();
     const seq = navSeq;
     if (next.kind === 'end' && !endModule) return void loadEnd().then(() => seq === navSeq && go(next));
-    if (next.kind === 'game' && !gameModule) return void loadGame().then(() => seq === navSeq && go(next));
+    if (next.kind === 'game' && !gameModule && !inFoyer(next.run)) return void loadGame().then(() => seq === navSeq && go(next));
     // A prefetch only: if it fails (offline), the real load on reaching the end screen tries again.
-    if (next.kind === 'game') setTimeout(() => void loadEnd().catch(() => undefined), 4000);
+    if (next.kind === 'game' && !inFoyer(next.run)) setTimeout(() => void loadEnd().catch(() => undefined), 4000);
     withViewTransition(() => {
       if (mounted.current && seq === navSeq) setScreenNow(next);
     }, reduceMotion());
@@ -112,7 +123,9 @@ function SeasonApp(): JSX.Element | null {
   // Replays carry moves; #start carries a continuing studio's exact opening state.
   // Handled on load and whenever the hash changes, so a link followed inside an open tab still works.
   useEffect(() => {
-    const handle = () => {
+    const handle = (event?: HashChangeEvent) => {
+      // Opening a link on mount can clear its fragment before the queued event arrives.
+      if (event && event.newURL !== location.href) return;
       const h = location.hash;
       cancelNavigation();
       const seq = navSeq;
@@ -135,6 +148,11 @@ function SeasonApp(): JSX.Element | null {
             clearHash();
             setScreen({ kind: 'title', notice: 'This link could not be opened in this browser.' });
           });
+      } else if (h.startsWith('#studio=')) {
+        const id = new URLSearchParams(h.slice(1)).get('studio');
+        const saved = loadRuns().find(r => r.id === id);
+        clearHash();
+        setScreen(saved ? { kind: 'resuming', run: saved, fullStudio: true } : { kind: 'title', notice: 'This saved season could not be found in this browser.' });
       } else if (h.startsWith('#play=')) {
         let scen: string | undefined;
         let seed: string | undefined;
@@ -165,6 +183,10 @@ function SeasonApp(): JSX.Element | null {
   );
   const resume = useCallback(
     (r: SavedRun) => {
+      if (!r.fullStudio && isFestivalCaseSave(r)) {
+        location.assign(`?practice=decision&case=two-promises&run=${encodeURIComponent(r.id)}`);
+        return;
+      }
       setScreen({ kind: 'resuming', run: structuredClone(r) });
     },
     [setScreen],
@@ -188,11 +210,13 @@ function SeasonApp(): JSX.Element | null {
         void task.promise.then(async (rebuilt) => {
           if (!live || seq !== navSeq) return;
           if (!rebuilt) return setScreen({ kind: 'title', notice: 'That save no longer replays on this version, so it was left untouched.' });
-          await (rebuilt.state.finished ? loadEnd() : loadGame());
+          if (rebuilt.state.finished) await loadEnd();
+          else if (rebuilt.state.config.opening !== 'spare-chair' || rebuilt.state.day > 2) await loadGame();
           if (!live || seq !== navSeq) return;
           const current = loadRuns().find((saved) => saved.id === r.id);
           if (!current || replayFingerprint(current) !== fingerprint) return setScreen({ kind: 'title', notice: 'That season changed or was removed while it was being read. Please open it again.' });
-          const meta: RunMeta = { id: current.id, label: current.label, ...(current.parentId ? { parentId: current.parentId } : {}), ...(current.branchDay !== undefined ? { branchDay: current.branchDay } : {}) };
+          const { id, label, parentId, branchDay, branchPromise, branchCommission, fullStudio, foyerAttempt } = current;
+          const meta: RunMeta = { id, label, parentId, branchDay, branchPromise, branchCommission, fullStudio: screen.fullStudio || fullStudio, foyerAttempt };
           const { state, history } = rebuilt;
           setScreen(state.finished ? { kind: 'end', state, meta } : { kind: 'game', run: { state, meta, history } });
         }).catch((error: unknown) => {
@@ -249,6 +273,7 @@ function SeasonApp(): JSX.Element | null {
   // The first screen after load keeps the browser's own starting focus.
   const first = useRef(true);
   useEffect(() => {
+    if (screen.kind === 'game' && screen.run.focusRequestId) return;
     window.scrollTo(0, 0);
     if (first.current) {
       first.current = false;
@@ -270,7 +295,10 @@ function SeasonApp(): JSX.Element | null {
       <button type="button" className="btn" onClick={home}>Cancel</button>
     </main>
   );
-  if (screen.kind === 'game') return !gameModule ? null : <gameModule.Game key={screen.run.meta.id} initial={screen.run} onExit={home} onSeasonEnd={(state, meta) => setScreen({ kind: 'end', state, meta })} />;
+  if (screen.kind === 'game' && inFoyer(screen.run)) return <Suspense fallback={<main className="title" aria-busy="true"><p role="status">Opening the cinema…</p></main>}>
+    <SpareChair key={screen.run.meta.id} initial={screen.run} onExit={home} onContinue={run => setScreen({ kind: 'game', run: { ...run, meta: { ...run.meta, fullStudio: true } } })} onRevisit={run => setScreen({ kind: 'game', run })} />
+  </Suspense>;
+  if (screen.kind === 'game') return !gameModule ? null : <gameModule.Game key={screen.run.meta.id} initial={screen.run} onExit={home} onSeasonEnd={(state, meta) => setScreen({ kind: 'end', state, meta })} onRevisit={run => setScreen({ kind: 'game', run })} />;
   if (screen.kind === 'end')
     return !endModule ? null : (
       <endModule.EndScreen
@@ -278,6 +306,7 @@ function SeasonApp(): JSX.Element | null {
         state={screen.state}
         meta={screen.meta}
         onBranch={(day, state, meta) => setScreen({ kind: 'game', run: branchFrom(state, meta, day) })}
+        onRevisit={run => setScreen({ kind: 'game', run })}
         onNewSeason={() => start(screen.state.config, screen.meta.label.replace(/ \(branch.*\)$/, '').replace(/^Shared: .*/, scenarioById(screen.state.config.scenarioId)?.name ?? 'Season'), { rulesVersion: screen.state.rulesVersion })}
         onContinue={(config, rulesVersion) => start(config, `Lantern Works · Season ${config.continuation!.season}`, { rulesVersion })}
         onHome={home}

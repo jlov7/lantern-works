@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import fixture from '../src/engine/fixtures/career-7.0.0.json' with { type: 'json' };
+import { practicePressOptions } from '../src/engine/projects';
 import { replay } from '../src/engine/sim';
 import type { Command, RunConfig } from '../src/engine/types';
 import { CAREER_RULES_VERSION, PRESS_CHOICE_RULES_VERSION } from '../src/engine/versions';
@@ -18,7 +19,9 @@ async function open(page: Page, save = run) {
     localStorage.setItem('lantern.runs.v1', JSON.stringify([value]));
   }, save);
   await page.reload();
-  await page.getByRole('button', { name: `Continue ${save.label}`, exact: true }).click();
+  const { state } = replay(save.config, save.commands, save.rules);
+  const action = state.finished ? 'Look back at' : 'Continue';
+  await page.getByRole('button', { name: `${action} ${save.label}`, exact: true }).click();
 }
 
 for (const [winner, other, approach] of [
@@ -81,6 +84,13 @@ test('desktop shows both press options beside the commission roster', async ({ p
   const options = await page.locator('.project-press-choice').boundingBox();
   expect(options!.x).toBeGreaterThanOrEqual(roster!.x + roster!.width);
   await expect(page.locator('.project-press-choice button')).toHaveCount(2);
+  const quotes = practicePressOptions(replay(run.config, run.commands, run.rules).state);
+  for (const [index, option] of quotes.entries()) {
+    const print = page.locator('.project-press-choice button').nth(index).locator('.designed-artwork__print');
+    const design = option.quote!.project.proof!.design.pieces[0]!;
+    await expect(print).toHaveAttribute('data-layout', design.layout);
+    await expect(print).toHaveAttribute('data-palette', design.palette);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
 });
 

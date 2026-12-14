@@ -15,7 +15,8 @@ export function EndShare({ state, title, line, medalLine, hero }: { state: Compa
   useEffect(() => {
     if (!state.config.continuation && !state.config.opening) return;
     let live = true;
-    void encodeShare(state.config, [], state.config.continuation ? `Season ${state.config.continuation.season}` : 'Clem’s first order', state.rulesVersion).then(
+    const opening = state.config.opening === 'spare-chair' ? 'The spare chair' : 'Clem’s first order';
+    void encodeShare(state.config, [], state.config.continuation ? `Season ${state.config.continuation.season}` : opening, state.rulesVersion).then(
       (encoded) => { if (live) setPrepared({ key: startKey, url: `${base}#start=${encoded}` }); },
       () => { if (live) setPrepared({ key: startKey, url: null, error: 'The studio challenge could not be prepared in this browser.' }); },
     );
@@ -23,6 +24,7 @@ export function EndShare({ state, title, line, medalLine, hero }: { state: Compa
   }, [state.config, state.rulesVersion, startKey, base]);
   const challengeUrl = state.config.continuation || state.config.opening ? prepared?.key === startKey ? prepared.url : null : `${base}#play=${encodeURIComponent(state.config.scenarioId)}:${encodeURIComponent(state.config.seed)}:${encodeURIComponent(state.rulesVersion)}`;
   const share = useMemo(() => shareText(state, challengeUrl ?? ''), [state, challengeUrl]);
+  const shareHasChallenge = challengeUrl && share.endsWith(challengeUrl);
   const [shareMsg, setShareMsg] = useState<string | null>(null);
   const [cardMsg, setCardMsg] = useState<string | null>(null);
   const [postcardBusy, setPostcardBusy] = useState(false);
@@ -98,10 +100,12 @@ export function EndShare({ state, title, line, medalLine, hero }: { state: Compa
   return (
     <section className="end-share" aria-labelledby="sh-h">
       <h2 id="sh-h">Share and keep</h2>
+      <p className="muted small">A postcard shows the scene and print you have selected. A replay includes this season’s moves and any words you wrote on the artwork. The recipient opens a preview and chooses whether to keep a copy. {state.config.continuation && 'A studio challenge starts a new run with the artwork, resources and relationships you carried in.'}</p>
       <div className="share-card">
         <pre className="share-text" aria-label="Share text">
           {share}
         </pre>
+        {challengeUrl && !shareHasChallenge && <p className="muted small">Use Copy challenge link to share the playable studio.</p>}
         <div className="row wrap">
           <button type="button" className="btn" onClick={() => void copyCard()} disabled={!challengeUrl}>
             Copy share text
@@ -135,7 +139,7 @@ export function EndShare({ state, title, line, medalLine, hero }: { state: Compa
         </p>
       )}
       {!challengeUrl && <p className="muted small" role="status">{prepared?.key === startKey && prepared.error ? prepared.error : 'Preparing the studio challenge...'}</p>}
-      <p className="muted small">Replay links include your moves and artwork. Studio challenges also include the work, resources and relationships you carried forward. Your API key is excluded. Saved offer names can contain words from your Claude prompts.</p>
+      <p className="muted small">Replay links also carry saved offer names, including names taken from advisor prompts.</p>
     </section>
   );
 }

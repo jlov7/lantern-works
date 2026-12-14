@@ -2,7 +2,10 @@ import { expect, test } from '@playwright/test';
 
 test('the first-order opening keeps the approved print through comparison and the following morning', async ({ page }) => {
   await page.setViewportSize({ width: 382, height: 580 });
-  await page.goto('/?opening=first-order');
+  await page.goto('/');
+  const firstPrint = page.getByRole('link', { name: 'Make Clem’s first print', exact: true });
+  await expect(firstPrint).toBeInViewport({ ratio: 1 });
+  await firstPrint.click();
   await page.getByRole('button', { name: 'Meet Clem at the jazz bar' }).click();
   await expect(page.getByRole('heading', { name: 'The late set' })).toBeFocused();
   await expect(page.getByRole('radio', { name: /The musicians/ })).toBeInViewport();

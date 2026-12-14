@@ -26,6 +26,23 @@ composited separately. Required lettering is rendered by the game.
 | [first-night-room.jpg](../../src/ui/creative/assets/first-night-room.jpg) | First-night room. A fictional archival-style jazz-bar photograph; not a historical photograph. |
 | [hugo-at-bench.webp](../../src/ui/creative/assets/hugo-at-bench.webp) | Hugo at the bench. A keepsake illustration using the existing Hugo portrait as its character reference. |
 | [press-bench.webp](../../src/ui/clem/assets/press-bench.webp) | Printshop bench. Generated on 22 November 2026 from the original commission art study, with an open work surface for the player's live proof. |
+| [christmas-window.webp](../../src/ui/neighbourhood/assets/christmas-window.webp) | The printshop at Christmas, generated on 9 December 2026. The game draws the approved print separately. |
+| [cinema-foyer.webp](../../src/ui/foyer/assets/cinema-foyer.webp) | The Little Cinema, with Mina’s mended chair next to the door. Generated on 9 December 2026. |
+| [knit-shop.webp](../../src/ui/foyer/assets/knit-shop.webp) | Bea’s shopfront, painted to match the cinema foyer on 9 December 2026. The game hangs a notice on the door when that print is delivered. |
+
+On 12 December 2026 the same built-in tool painted Yara and six sheets of neighbours. The game shows one portrait at a time, keeping each visitor’s name beside their picture.
+
+| File | Portraits |
+| --- | --- |
+| [yara.webp](../../src/ui/atelier/assets/yara.webp) | Yara at the studio window. A dance teacher in a plum jacket, waiting for the print for her new class. |
+| [customers-street.webp](../../src/ui/atelier/assets/customers-street.webp) | Priya, Mina, Bea, Rosa, Zainab, Oscar. Six fictional neighbours at the studio window, in two rows from left to right. |
+| [customers-market.webp](../../src/ui/atelier/assets/customers-market.webp) | Ines, Kofi, Eli, Odile, Sam, Ravi. Six fictional neighbours at the studio window, in two rows from left to right. |
+| [customers-shops.webp](../../src/ui/atelier/assets/customers-shops.webp) | Nell, Wren, Juno, Theo, Lu, Ash. Six fictional neighbours at the studio window, in two rows from left to right. |
+| [customers-craft.webp](../../src/ui/atelier/assets/customers-craft.webp) | Dev, Florence, Idris, Pip, Yusuf, Tilly. Six fictional neighbours at the studio window, in two rows from left to right. |
+| [customers-square.webp](../../src/ui/atelier/assets/customers-square.webp) | Gus, Amara, Bo, Finn, Lorna, Agnes. Six fictional neighbours at the studio window, in two rows from left to right. |
+| [customers-lane.webp](../../src/ui/atelier/assets/customers-lane.webp) | Tobias, Saoirse, Malik, Rory, Hana, Ollie. Six fictional neighbours at the studio window, in two rows from left to right. |
+
+The [dance school](../../src/ui/atelier/assets/dance-class.webp) and [anniversary night](../../src/ui/atelier/assets/anniversary-wave.webp) were painted on 12 December 2026 with the same tool, using Yara’s and Clem’s portraits as references. The space for the posters is blank in each painting. The game pins up the two prints recorded in the player’s season.
 
 The [asset manifest](artwork-manifest.json) records the exact files, byte sizes,
 SHA-256 hashes and generation intent. WebP assets were encoded with cwebp;

@@ -1,8 +1,9 @@
 export interface PersonLook {
-  shirt: 'green' | 'terra' | 'blue' | 'cream' | 'brass' | 'greenLight';
+  shirt: 'green' | 'terra' | 'blue' | 'cream' | 'brass' | 'greenLight' | 'rug';
   skin: 'skin' | 'skinLight' | 'skinDark';
   hair: 'hair' | 'edge' | 'silver';
   style: 'short' | 'bun' | 'long' | 'cap';
+  jacket?: 'track' | 'hood' | 'wrap';
   apron?: boolean;
   glasses?: boolean;
   beard?: 'edge' | 'silver';
@@ -17,6 +18,9 @@ const STAFF: Record<string, PersonLook> = {
 };
 const TEMP: PersonLook = { shirt: 'brass', skin: 'skinLight', hair: 'hair', style: 'cap', apron: true };
 const PRINCIPALS: Record<string, PersonLook> = {
+  finn: { shirt: 'greenLight', skin: 'skinDark', hair: 'edge', style: 'cap', beard: 'edge', jacket: 'track' },
+  sam: { shirt: 'brass', skin: 'skinLight', hair: 'hair', style: 'short', jacket: 'hood' },
+  yara: { shirt: 'rug', skin: 'skinLight', hair: 'edge', style: 'bun', jacket: 'wrap' },
   mara: { shirt: 'terra', skin: 'skin', hair: 'edge', style: 'bun', apron: true },
   hugo: { shirt: 'blue', skin: 'skinLight', hair: 'silver', style: 'short', glasses: true, beard: 'silver' },
   ivo: { shirt: 'cream', skin: 'skin', hair: 'edge', style: 'short', apron: true, beard: 'edge' },

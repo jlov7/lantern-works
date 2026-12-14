@@ -13,6 +13,37 @@ const print = (svg: Locator) => svg.evaluate(element => ({
   illustrations: element.querySelector('.designed-artwork__illustrations')!.innerHTML,
 }));
 
+test('an ordinary draft reopens exactly, and a competing tab cannot replace it', async ({ page, context }, info) => {
+  if (info.project.name === 'phone') await page.setViewportSize({ width: 382, height: 580 });
+  const resume = (tab: Page) => tab.getByRole('button', { name: 'Continue the season', exact: true }).click();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'First season: Main Street (guided)', exact: true }).click();
+  const first = page.locator('.first-proof');
+  await expect(first).toBeVisible();
+  const original = await saved(page);
+  const other = await context.newPage();
+  await other.goto('/');
+  await resume(other);
+  await expect(other.locator('.first-proof')).toBeVisible();
+  await first.getByRole('button', { name: 'Put the musicians first', exact: true }).click();
+  await first.getByRole('button', { name: 'River green', exact: true }).click();
+  await first.locator('summary').click();
+  await first.getByRole('textbox').fill(line);
+  const competingProof = other.locator('.first-proof');
+  await competingProof.locator('summary').click();
+  await competingProof.getByRole('textbox').fill('The other tab');
+  await expect(other.getByText('This season changed in another tab. Keep this tab open to retain your latest draft edits.', { exact: true })).toBeVisible();
+  expect(await saved(other)).toEqual(original);
+  await other.close();
+  await page.reload();
+  await resume(page);
+  await expect(page.locator('[data-customer-heading]')).toHaveText('Clem');
+  await expect(first.getByRole('textbox')).toHaveValue(line);
+  await expect(first.getByRole('button', { name: 'Put the musicians first', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(first.locator('svg[data-palette]')).toHaveAttribute('data-palette', 'river');
+  expect(await saved(page)).toEqual(original);
+});
+
 test('inspect the exact first proof before approval, with zoom and keyboard return', async ({ page }, info) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'First season: Main Street (guided)', exact: true }).click();
@@ -145,7 +176,7 @@ test('a first creative promise survives Undo and reload, then becomes a remember
   await expect(page.locator('.window-tools')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Game places' })).toHaveCount(0);
   await expect(page.locator('.project-sketch-notice')).toContainText('Opens on Day 3');
-  await expect(page.locator('.project-draft-note')).toContainText('Unbooked sketches are lost if you leave the season, reload or compare approaches');
+  await expect(page.locator('.project-draft-note')).toContainText('A saved season keeps this sketch in this browser');
   await expect(page.getByRole('region', { name: 'Day controls' }).getByRole('button', { name: 'Return to customers', exact: true })).toBeVisible();
   const tape = (await saved(page)).commands;
   await page.locator('#project-quote-h').focus();

@@ -1,12 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
+import careers from '../src/engine/fixtures/career-7.0.0.json' with { type: 'json' };
 import route from '../src/engine/fixtures/main-courtyard-5.0.0.json' with { type: 'json' };
 import { buildContinuation } from '../src/engine/continuation';
 import { patternReduction, patternSources } from '../src/engine/patterns';
-import { projectBrief, projectRecords } from '../src/engine/projects';
-import { PRESETS, RULES } from '../src/engine/rules';
+import { lendingSources, projectBlocked, projectBrief, projectRecords } from '../src/engine/projects';
+import { CAST_BY_ID, PRESETS, RULES } from '../src/engine/rules';
 import { applyCommand, createRun, replay } from '../src/engine/sim';
 import type { Command, RunConfig } from '../src/engine/types';
 import { decodeShare, encodeShare } from '../src/ui/persist';
+import { briefFor } from '../src/ui/game/portfolio';
 import type { SavedRun } from '../src/ui/schema';
 import { authoredCommands } from './authored-helpers';
 import { goPlace, selectCustomer, takeFocused } from './workspace-helpers';
@@ -119,6 +121,15 @@ for (const width of [1280, 390, 320]) test(`continuation is writable and indepen
   expect(opening.staffing).toEqual(original.staffing);
   expect(opening.upgrades).toEqual(original.upgrades);
   expect(opening.journal.filter(entry => entry.kind === 'capital')).toHaveLength(1);
+  const memory = page.locator('.season-memory');
+  const kept = next.config.continuation!.pieces[0]!;
+  await expect(memory.locator('summary')).toContainText(kept.title);
+  await memory.locator('summary').press('Enter');
+  const carried = memory.locator(`[data-carried-print="${kept.id}"] .designed-artwork__print`);
+  await expect(carried).toHaveAttribute('data-layout', kept.design.layout);
+  await expect(carried).toHaveAttribute('data-palette', kept.design.palette);
+  await memory.getByRole('button', { name: 'Visit the pattern shelf' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Pattern shelf' })).toBeFocused();
   await page.evaluate(id => localStorage.setItem('lantern.runs.v1', JSON.stringify(JSON.parse(localStorage.getItem('lantern.runs.v1')!).filter((run: SavedRun) => run.id === id))), next.id);
   await page.reload();
   await page.getByRole('button', { name: `Continue ${next.label}`, exact: true }).click();
@@ -221,8 +232,93 @@ test('paid patterns occupy Tomas, teach Noor for the next morning, and retain th
   await page.locator('.portfolio-selected').screenshot({ path: info.outputPath('pattern-new-copy-delivered.png') });
 });
 
+const practiced = careers.routes.find(r => r.id === 'prosperous')!;
+const practice = practiced.seasons[1]!;
+const practiceSave: SavedRun = {
+  id: 'browser-practice', label: 'A full practice season', v: 1, rules: careers.rules, savedAt: '2026-10-26T12:00:00.000Z',
+  config: practice.config as RunConfig, commands: practice.commands as Command[],
+};
+const practiceFinish = replay(practiceSave.config, practiceSave.commands, practiceSave.rules).state;
+
+test('curating the next season names the Clem print and replaces only the piece the player chooses', async ({ page }, info) => {
+  const pieces = patternSources(practiceFinish).toReversed();
+  const [first, left, third] = pieces.slice(0, 3);
+  const clem = pieces.find(piece => piece.castId === 'clem')!;
+  expect([first, left, third].some(piece => piece?.castId === 'clem')).toBe(false);
+  const legacy = practiced.seasons[2]!;
+  await load(page, practiceSave);
+  await page.getByRole('button', { name: 'Continue this studio', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'A new season for your studio' });
+  const archive = dialog.getByRole('region', { name: 'Clem’s archive' });
+  const keep = archive.getByRole('button', { name: 'Keep this print', exact: true });
+  const nextSeason = dialog.getByRole('button', { name: 'Open season 3', exact: true });
+  await expect(nextSeason).toBeInViewport({ ratio: 1 });
+  await expect(archive).toContainText(clem.title);
+  await expect(keep).toBeDisabled();
+  await archive.getByLabel('Choose a print to leave behind').selectOption(left!.id);
+  if (info.project.use.hasTouch) await keep.tap();
+  else await keep.press('Enter');
+  await expect(archive.getByRole('heading')).toBeFocused();
+  await expect(archive).toContainText(`Clem can borrow ${clem.title}`);
+  await expect(dialog.getByRole('group', { name: 'Keep in the studio · 3 of 3' }).getByRole('checkbox', { checked: true })).toHaveCount(3);
+  await expect(nextSeason).toBeInViewport({ ratio: 1 });
+  await noOverflow(page, 'archive choice');
+  await dialog.getByRole('textbox', { name: 'Next season’s street seed' }).fill(legacy.config.seed);
+  await nextSeason.click();
+  await expect(page.getByRole('navigation', { name: 'Game places' })).toBeVisible();
+  const stored = await saves(page);
+  expect(stored.find(run => run.id === practiceSave.id)).toEqual(practiceSave);
+  const next = stored.find(run => run.id !== practiceSave.id)!;
+  const originalBooking = legacy.commands.findIndex(command => command.type === 'acceptProject' && 'projectId' in command && command.projectId === 'clem-ten');
+  const prefix = legacy.commands.slice(0, originalBooking) as Command[];
+  const decision = replay(next.config, prefix, next.rules);
+  expect(decision.errors).toEqual([]);
+  expect(next.config).toEqual(buildContinuation(practiceFinish, [first!.id, clem.id, third!.id], legacy.config.seed));
+  const lend = lendingSources(decision.state, 'clem-ten', 'first-night');
+  expect(lend).toHaveLength(1);
+  expect(lend[0]?.design).toEqual(clem.design);
+  expect(projectBlocked(decision.state, 'clem-ten', 'first-night', lend[0]?.id)).toBeNull();
+});
+
+test('every returning neighbour is visible beside the retained work and opens their actual repair request', async ({ page }, info) => {
+  if (info.project.name === 'phone') await page.setViewportSize({ width: 382, height: 580 });
+  const kept = patternSources(practiceFinish).at(-1)!;
+  const config = buildContinuation(practiceFinish, [kept.id]);
+  const opening = createRun(config, careers.rules);
+  const due = opening.modifiers.flatMap(modifier => modifier.kind === 'returns' && modifier.day === 1 ? [CAST_BY_ID[modifier.castId]!.name] : []);
+  expect(due).toHaveLength(4);
+  await load(page, { ...practiceSave, id: 'browser-legacy', label: 'The first morning back', config, commands: [] });
+  const advance = page.getByRole('region', { name: 'Neighbours due back' });
+  await expect(advance).toContainText('Day 2');
+  for (const name of due) await expect(advance).toContainText(name);
+  await expect(page.locator('.season-memory')).not.toHaveAttribute('open');
+  await expect(page.locator('.season-memory summary')).toContainText(kept.title);
+  await finishDay(page);
+  await page.getByRole('button', { name: "Review tomorrow's window", exact: true }).click();
+  const visits = page.getByRole('region', { name: 'Neighbours back at the window' });
+  const morning = await state(page);
+  const requests = morning.requests.filter(request => request.day === 1 && request.source === 'amends');
+  expect(requests.map(request => CAST_BY_ID[request.castId]!.name)).toEqual(due);
+  await expect(visits.getByRole('button')).toHaveCount(due.length);
+  const last = requests.at(-1)!;
+  const visit = visits.getByRole('button', { name: `See ${CAST_BY_ID[last.castId]!.name}’s request`, exact: true });
+  if (info.project.use.hasTouch) await visit.tap();
+  else await visit.press('Enter');
+  await expect(page.locator(`#tn-${last.id}`)).toBeFocused();
+  const ticket = page.locator(`#ticket-${last.id}`);
+  await expect(ticket.locator('.verdict')).toContainText(`${briefFor(last, last.offer, morning.config, undefined, morning.rulesVersion).headline} · Free launch`);
+  await noOverflow(page, 'returning neighbours');
+  const take = ticket.getByRole('button', { name: 'Take it', exact: true });
+  if (info.project.use.hasTouch) await take.tap();
+  else await take.press('Enter');
+  expect((await state(page)).contracts.find(contract => contract.requestId === last.id)?.price).toBe(0);
+  await expect(visits.getByRole('button')).toHaveCount(due.length - 1);
+});
+
 test('challenge copies the whole continuing config, starts writable and clean, and replay stays exact and read-only', async ({ page }, info) => {
   let finished = createRun(nextConfig, rulesVersion);
+  const authoredName = 'Window study for a guest';
+  finished = applyCommand(finished, { type: 'setMenu', offers: [{ ...PRESETS.launchlet, name: authoredName }] }).state;
   for (let day = 0; day < RULES.days && !finished.finished; day++) {
     for (const news of finished.news.filter(news => news.choice === null)) finished = applyCommand(finished, { type: 'choose', newsId: news.id, option: 0 }).state;
     const result = applyCommand(finished, { type: 'runDay' });
@@ -232,6 +328,8 @@ test('challenge copies the whole continuing config, starts writable and clean, a
   expect(finished.finished).toBe(true);
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await load(page, save(nextConfig, finished.commands));
+  const excluded = 'workspace-only-export-check';
+  await page.evaluate(value => localStorage.setItem('export-audit-probe', value), excluded);
   await page.getByText('Keep a postcard or share this season', { exact: true }).click();
   await page.getByRole('button', { name: 'Copy challenge link', exact: true }).click();
   await expect(page.getByText('Studio challenge copied. It starts with the same cash, work and relationships.', { exact: true })).toBeVisible();
@@ -242,6 +340,8 @@ test('challenge copies the whole continuing config, starts writable and clean, a
   if (!decoded.ok) throw new Error(decoded.reason);
   expect(decoded.payload.config).toEqual(nextConfig);
   expect(decoded.payload.commands).toEqual([]);
+  expect(JSON.stringify(decoded.payload)).not.toContain(excluded);
+  await expect(page.getByText(/Use Copy challenge link to share the playable studio/)).toBeVisible();
   await page.getByRole('button', { name: 'Copy replay link', exact: true }).click();
   await expect(page.getByText('Replay link copied. It rebuilds your season move by move.', { exact: true })).toBeVisible();
   const replayUrl = await page.evaluate(() => navigator.clipboard.readText());
@@ -250,6 +350,8 @@ test('challenge copies the whole continuing config, starts writable and clean, a
   if (!copiedReplay.ok) throw new Error(copiedReplay.reason);
   expect(copiedReplay.payload.config).toEqual(nextConfig);
   expect(copiedReplay.payload.commands).toEqual(finished.commands);
+  expect(JSON.stringify(copiedReplay.payload)).toContain(authoredName);
+  expect(JSON.stringify(copiedReplay.payload)).not.toContain(excluded);
   await page.evaluate(() => localStorage.removeItem('lantern.runs.v1'));
   await page.goto(challenge);
   await expect(page.getByRole('navigation', { name: 'Game places' })).toBeVisible();
