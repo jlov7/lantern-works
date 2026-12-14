@@ -1,22 +1,23 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type JSX } from 'react';
 import { GOALS } from '../engine/goals';
 import { nightCalendar } from '../engine/projects';
+import { SPARE_CHAIR_CONFIG } from '../engine/spareChair';
 import { RULES, SCENARIOS, scenarioById } from '../engine/rules';
 import { PAR } from '../engine/selectors';
 import type { RunConfig } from '../engine/types';
 import { dayLabel } from './format';
 import { HandbookButton } from './HandbookButton';
-import { dailyConfig, loadRuns, subscribeRuns } from './persist';
+import { dailyConfig, loadPrefs, loadRuns, savePrefs, subscribeRuns } from './persist';
+import { useChristmas } from './useChristmas';
 import { replayFingerprint } from './resumeReplay';
 import type { SavedRun } from './schema';
 import { FIRST_SEASON, FIRST_SEASON_LABEL } from './screens/firstSeason';
 import { TitleMiniature } from './screens/TitleMiniature';
-import { SavesList } from './screens/SavesList';
-import { olderSaves, type SaveFacts } from './screens/saves';
-import { useReducedMotion } from './useReducedMotion';
+import { olderSaves, SAVE_PAGE_SIZE, type SaveFacts } from './screens/saves';
 import '../styles/entry.css';
 
 const TitleStampBook = lazy(() => import('./screens/TitleStampBook'));
+const SavesList = lazy(() => import('./screens/SavesList').then(module => ({ default: module.SavesList })));
 
 const STREET_HOOK: Record<string, string> = {
   'main-street': 'Win repeat work and decide which neighbourhood commissions to make room for.',
@@ -36,7 +37,7 @@ function StreetChallenges({ id, name }: { id: string; name: string }) {
 
 export function Title({ onStart, onResume, notice, onDismissNotice }: { onStart: (config: RunConfig, label: string, opts?: { guided?: boolean }) => void; onResume: (run: SavedRun) => void; notice: string | null; onDismissNotice?: () => void }): JSX.Element {
   const daily = useMemo(() => dailyConfig(), []);
-  const reducedMotion = useReducedMotion();
+  const christmas = useChristmas();
   const [runs, setRuns] = useState(loadRuns);
   useEffect(() => subscribeRuns(setRuns), []);
   const hasSaves = runs.length > 0 || olderSaves().length > 0;
@@ -46,7 +47,10 @@ export function Title({ onStart, onResume, notice, onDismissNotice }: { onStart:
   const readSave = useCallback((run: SavedRun, facts: SaveFacts | null) => {
     setRead(current => new Map(current).set(`${run.id}:${replayFingerprint(run)}`, facts));
   }, []);
-  const latest = runs.map(run => ({ run, facts: read.get(`${run.id}:${replayFingerprint(run)}`) })).find(item => item.facts && !item.facts.finished);
+  const seasons = runs.map(run => ({ run, facts: read.get(`${run.id}:${replayFingerprint(run)}`) }));
+  // The list checks its first page in order. Reserve the returning player's place until it has an answer.
+  const latest = seasons.find(item => item.facts && !item.facts.finished)
+    ?? seasons.slice(0, SAVE_PAGE_SIZE).find(item => item.facts === undefined);
   const seed = () => String(crypto.getRandomValues(new Uint32Array(1))[0]! % 100000);
   const dailyScenario = scenarioById(daily.config.scenarioId);
   const dailyCalendar = nightCalendar({ config: daily.config });
@@ -55,18 +59,19 @@ export function Title({ onStart, onResume, notice, onDismissNotice }: { onStart:
   const startDaily = () => onStart(daily.config, `Today's street, ${daily.label}`);
 
   return (
-    <main className="title" id="main">
+    <main className="title title-street" id="main" data-christmas={christmas || undefined}>
       <header className="title-hero">
+        <div className="title-sign-row">
+          <div className="title-sign" aria-hidden="true">Lantern Works</div>
+          <label className="title-christmas"><input type="checkbox" aria-label="Christmas setting" checked={christmas} onChange={event => savePrefs({ ...loadPrefs(), christmas: event.currentTarget.checked })} />Christmas</label>
+        </div>
         <div className="title-copy">
-          <div className="title-sign" aria-hidden="true">
-            <span>Lantern Works</span>
-          </div>
           <h1 tabIndex={-1} data-screen-heading>
             Make something for your neighbours.
           </h1>
-          <p className="lede">
-            Open a small studio on a busy street. Take on commissions, make work with care, and see what your choices leave behind.
-          </p>
+          {!latest && <p className="lede">
+            {christmas ? 'Clem’s sister is coming home for the Christmas set. She’s bringing the ticket she kept from opening night.' : 'Clem’s sister kept their very first ticket. He’d like a poster she’ll keep, too.'}
+          </p>}
           {notice && (
             <div className="banner banner-action" role="status">
               <p>{notice}</p>
@@ -82,35 +87,26 @@ export function Title({ onStart, onResume, notice, onDismissNotice }: { onStart:
               </div>
             </div>
           )}
-          {latest && (
-            <div className="first-season">
-              <p className="first-kicker">Pick up where you left off</p>
-              <p>
-                {latest.run.label}, {latest.facts!.progress}.
-              </p>
-              <button type="button" className="btn btn-primary btn-large" onClick={() => onResume(latest.run)}>
-                Continue the season
-              </button>
-            </div>
-          )}
-          {!hasSaves && (
-            <div className="first-season">
-              <p className="first-kicker">Your first season</p>
-              <p>Your first morning with Ada and Tomas, with a few pointers at the window.</p>
-              <button type="button" className="btn btn-primary btn-large" onClick={startGuided}>
-                First season: Main Street (guided)
-              </button>
-            </div>
-          )}
-          {hasSaves && !latest && <div className="first-season">
+        </div>
+        <div className="title-entry first-season">
+          {latest && <>
+            <p className="first-kicker">Pick up where you left off</p>
+            <p>{latest.run.label}, {latest.facts?.progress ?? 'Saved season'}.</p>
+            <button type="button" className="btn btn-primary btn-large" disabled={!latest.facts} onClick={() => onResume(latest.run)}>
+              {latest.facts ? 'Continue the season' : 'Finding your place…'}
+            </button>
+          </>}
+          {!hasSaves && <button type="button" className="btn btn-primary btn-large" onClick={startGuided}>
+            First season: Main Street (guided)
+          </button>}
+          {hasSaves && !latest && <>
             <p className="first-kicker">A new season</p>
             <button type="button" className="btn btn-primary btn-large" onClick={startDaily}>Open the studio</button>
-          </div>}
-          <p><a className="btn btn-quiet" href="?opening=promise">Play Two Mornings on Main Street</a></p>
-          <p><a className="btn btn-quiet" href="?commission=clem">Play Clem’s commission</a></p>
-          <p><a className="btn btn-quiet" href="?practice=decision">Decision practice</a></p>
+          </>}
+          <a className="btn btn-quiet" href="?opening=promise">Play Two Mornings on Main Street</a>
+          {!hasSaves && <a className="btn btn-quiet" href="?opening=first-order">Make Clem’s first print</a>}
         </div>
-        <TitleMiniature config={daily.config} reducedMotion={reducedMotion} />
+        <TitleMiniature christmas={christmas} />
       </header>
 
       <details className="title-drawer streets">
@@ -148,9 +144,20 @@ export function Title({ onStart, onResume, notice, onDismissNotice }: { onStart:
         )}
       </details>
 
-      <details className="title-drawer saved-drawer" hidden={!hasSaves} open={hasSaves || undefined}>
+      {hasSaves && <details className="title-drawer saved-drawer" open>
         <summary><span>Your seasons</span><small>Saved runs and replays</small></summary>
-        <SavesList onResume={onResume} onStart={onStart} onRead={readSave} />
+        <Suspense fallback={<p aria-busy="true">Reading your seasons…</p>}><SavesList onResume={onResume} onStart={onStart} onRead={readSave} /></Suspense>
+      </details>}
+
+      <details className="title-drawer short-visits">
+        <summary><span>Short visits and practice</span></summary>
+        <ul>
+          <li><button type="button" className="btn btn-quiet" onClick={() => onStart(SPARE_CHAIR_CONFIG, 'The spare chair')}>Play The spare chair</button><span>Two mornings with Mina and Bea at The Little Cinema.</span></li>
+          {hasSaves && <li><a className="btn btn-quiet" href="?opening=first-order">Make Clem’s first print</a></li>}
+          <li><a className="btn btn-quiet" href="?commission=clem">Play Clem’s commission</a></li>
+          <li><a className="btn btn-quiet" href="?practice=decision&amp;case=one-more">Play One more run</a><span>Rosa needs a poster by closing time. Try the same morning three ways.</span></li>
+          <li><a className="btn btn-quiet" href="?practice=decision">Decision practice</a></li>
+        </ul>
       </details>
 
       <details className="title-drawer how">

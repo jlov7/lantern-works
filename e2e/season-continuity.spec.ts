@@ -1,11 +1,15 @@
 import { LEGACY_RULES_VERSION } from '../src/engine/versions';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { RULES } from '../src/engine/rules';
+import { RULES, SCENARIOS } from '../src/engine/rules';
 import { summarize } from '../src/engine/selectors';
 import { replay } from '../src/engine/sim';
 import type { Command, RunConfig } from '../src/engine/types';
 import { openComparison, reviewWindow, takeFocused } from './workspace-helpers';
+import { eveningCommissionPayoffs } from '../src/ui/game/commissionPayoff';
+import { closingDispatch } from '../src/ui/game/closingDispatch';
+import { deliverFirstOrder, freshFirstOrder } from '../src/ui/game/firstOrder';
+import { artifactLabel, portfolioAt } from '../src/ui/game/portfolio';
 
 const recorded = JSON.parse(readFileSync('test-fixtures/replays/first-session.json', 'utf8')) as { config: RunConfig; commands: Command[] };
 const prefix = recorded.commands.slice(0, 8);
@@ -88,14 +92,16 @@ test('the next morning cannot undo a call answer and rewind the completed day', 
   await page.screenshot({ path: `scratch/season-continuity/undo-boundary-${info.project.name}.png` });
 });
 
-test('consecutive UI days retain their results and exact replay through reloads to the season end', async ({ page }, info) => {
+for (const street of SCENARIOS) test(`${street.name} consecutive UI days retain their results and exact replay through reloads to the season end`, async ({ page }, info) => {
+  const capture = street.id === 'main-street' ? info.project.name : `${street.id}-${info.project.name}`;
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/#play=main-street:e2e-1');
+  await page.goto(`/#play=${street.id}:e2e-1`);
   const skipGuide = page.getByRole('button', { name: 'Skip the guide', exact: true });
   if (await skipGuide.isVisible()) await skipGuide.click();
   await expect(page.getByRole('heading', { name: 'At the window' })).toBeVisible();
   const days = [];
+  let sawPrints = false;
   for (let day = 1; day <= RULES.days; day++) {
     await reviewWindow(page);
     const news = page.locator('.news:not(.news-done) .news-option').first();
@@ -108,11 +114,35 @@ test('consecutive UI days retain their results and exact replay through reloads 
     if (called) await call.getByRole('button', { name: 'Leave it', exact: true }).click();
     await expect(page.getByRole('heading', { name: new RegExp(`^Day ${day}, evening`) })).toBeVisible();
     const before = await saved(page);
+    expect(before.config.scenarioId).toBe(street.id);
     const native = replay(before.config, before.commands, before.rules);
     expect(native.errors).toEqual([]);
+    const closed = day - 1;
+    const payoffs = eveningCommissionPayoffs(native.state, closed, Math.min(native.state.minute, day * RULES.minutesPerDay));
+    const dispatches = closingDispatch(native.state, closed).filter(({ piece }) => payoffs.length === 0 || piece.deliveredAt === null);
+    const window = page.getByRole('list', { name: 'At the closing window' });
+    if (dispatches.length) {
+      sawPrints ||= dispatches.some(({ piece }) => piece.deliveredAt !== null);
+      await expect(window.locator('.closing-window-title')).toHaveText(dispatches.map(({ piece }) => artifactLabel(piece.brief, piece.launch)));
+    } else await expect(window).toHaveCount(0);
+    const prints = payoffs.length === 0 ? portfolioAt(native.state).filter(piece => piece.day === closed).slice(-3)
+      .filter(piece => !dispatches.some(dispatch => dispatch.piece.jobId === piece.jobId)) : [];
+    const railName = dispatches.length ? 'Other prints delivered today' : 'Latest prints delivered today';
+    const rail = page.getByRole('list', { name: railName });
+    if (prints.length) {
+      sawPrints = true;
+      if (dispatches.length) await page.getByText('The day in full, including other prints', { exact: true }).click();
+      await expect(rail.locator('figcaption')).toHaveText(prints.map(piece => artifactLabel(piece.brief, piece.launch)));
+      expect(await rail.locator('[data-delivered-print]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-delivered-print'))))
+        .toEqual(prints.map(piece => piece.jobId));
+      if (dispatches.length) await page.getByText('The day in full, including other prints', { exact: true }).click();
+    } else {
+      await expect(rail).toHaveCount(0);
+    }
     const sentence = await page.locator('.evening-sentence').textContent();
     days.push({ day, called, commands: before.commands.length, sentence });
-    if ([4, 8, 11, 12].includes(day)) await page.screenshot({ path: `scratch/season-continuity/day-${day}-${info.project.name}.png`, fullPage: true });
+    // Keep the Main Street sequence and one final view per additional street.
+    if (day === RULES.days || (street.id === 'main-street' && [3, 4, 8, 11].includes(day))) await page.screenshot({ path: `scratch/season-continuity/day-${day}-${capture}.png`, fullPage: true });
     if (day === RULES.days) {
       await page.getByRole('button', { name: 'See how the season went', exact: true }).click();
       const summary = summarize(native.state);
@@ -134,6 +164,29 @@ test('consecutive UI days retain their results and exact replay through reloads 
       await expect(page.getByRole('heading', { name: 'The season’s body of work' })).toBeVisible();
     }
   }
+  expect(sawPrints).toBe(true);
   expect(errors).toEqual([]);
-  writeFileSync(`scratch/season-continuity/season-${info.project.name}.json`, JSON.stringify({ days, save: await saved(page), errors }, null, 2) + '\n');
+  writeFileSync(`scratch/season-continuity/season-${capture}.json`, JSON.stringify({ days, save: await saved(page), errors }, null, 2) + '\n');
+});
+
+test('an ordinary print appears in the season finale without a showcase commission', async ({ page }, info) => {
+  const first = deliverFirstOrder(freshFirstOrder(true))!;
+  const commands: Command[] = [...first.state.commands, ...Array.from({ length: RULES.days - 1 }, (): Command => ({ type: 'runDay' }))];
+  const finished = replay(first.state.config, commands, first.state.rulesVersion);
+  expect(finished.errors).toEqual([]);
+  expect(finished.state.finished).toBe(true);
+  const pieces = portfolioAt(finished.state);
+  expect(pieces.map(piece => piece.jobId)).toEqual([first.piece.jobId]);
+  await page.addInitScript(save => localStorage.setItem('lantern.runs.v1', JSON.stringify([save])), {
+    v: 1, id: 'season-ordinary-print', label: 'One ordinary print', rules: first.state.rulesVersion, config: first.state.config, commands,
+    savedAt: '2026-11-25T12:00:00Z',
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Look back at One ordinary print', exact: true }).click();
+  const stage = page.locator('.end-picture').getByRole('region', { name: 'Work on the street', exact: true });
+  await expect(stage.locator('.neighbourhood-print [data-artifact]').first()).toHaveAttribute('data-artifact', artifactLabel(first.piece.brief, first.piece.launch));
+  await expect(stage.locator('.neighbourhood-scene-label')).toContainText('Clem Jazz Bar');
+  await expect(page.getByRole('button', { name: 'Try a branch', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('ordinary-finale.png') });
 });

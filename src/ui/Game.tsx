@@ -10,6 +10,8 @@ import { useClock } from './game/clock';
 import { CallCard } from './game/CallCard';
 import { DayLog } from './game/DayLog';
 import { Evening } from './game/Evening';
+import { PromiseComparison } from './game/PromiseComparison';
+import { GatheringComparison } from './game/GatheringComparison';
 import { cashWarning, dayUtil, lossWarning, overnight, type InsightAction } from './game/eveningFacts';
 import { offerRates } from './game/workshopMath';
 import { quickOffer } from './game/quickOffer';
@@ -27,7 +29,9 @@ import { StudioPanel } from './game/StudioPanel';
 import { TopBar } from './game/TopBar';
 import { useDialogs } from './game/useDialogs';
 import { useMorningPlan } from './game/useMorningPlan';
-import { haggling } from './game/morningReplies';
+import { haggling, routineReplies } from './game/morningReplies';
+import { ReplyReview } from './game/ReplyReview';
+import { SeasonMemory } from './game/SeasonMemory';
 import { useGuide } from './game/useGuide';
 import { usePlayback } from './game/usePlayback';
 import { useAnnouncer, useShortcuts } from './game/useStatus';
@@ -42,7 +46,8 @@ import { hasAuthorshipRules, hasCreativePromiseRules, hasStudioRules } from '../
 import { approveProof, validateDesign, type CreativeIntention, type DesignSpec } from '../engine/design';
 import { contractProof, ordinaryBrief } from '../engine/ordinary';
 import { ordinaryDraftFor, type OrdinaryDraft } from './game/ordinaryComposition';
-import { ProjectBoard, ProjectNotice, ProjectProgress, type ProjectSelection } from './game/ProjectBoard';
+import { ProjectBoard, ProjectNotice, ProjectProgress } from './game/ProjectBoard';
+import { readWorkingDrafts, writeWorkingDrafts, type ProjectSelection } from './game/workingDrafts';
 import { WorkPortfolio } from './game/WorkPortfolio';
 import { CareerProgress } from './creative/CareerProgress';
 import { DayPlan } from './game/DayPlan';
@@ -65,30 +70,67 @@ import '../styles/commissions.css';
 
 /** The morning the midweek paper comes out: half the season played. */
 const MID = Math.floor(RULES.days / 2);
+// The short layout puts the visitor on the ticket. On a taller screen, keep
+// the window alongside the decision when both fit between the sticky bars.
+function frameStoryHandoff(heading: HTMLElement) {
+  const scene = heading.closest('.workspace-queue:not([data-short-morning])')?.querySelector('.atelier-window');
+  const choice = heading.closest('.ticket')?.querySelector('.btn-take');
+  const root = document.documentElement;
+  const style = getComputedStyle(root);
+  const space = root.clientHeight - parseFloat(style.scrollPaddingTop) - parseFloat(style.scrollPaddingBottom);
+  const fits = scene && choice && choice.getBoundingClientRect().bottom - scene.getBoundingClientRect().top <= space;
+  (fits ? scene : heading).scrollIntoView({ block: 'start', behavior: 'instant' });
+}
 
-export function Game({ initial, onExit, onSeasonEnd }: { initial: RunInitial; onExit: () => void; onSeasonEnd: (s: CompanyState, meta: RunMeta) => void }): JSX.Element {
+const SHORT_MORNING = '(max-width: 720px) and (max-height: 700px)';
+
+export function Game({ initial, onExit, onSeasonEnd, onRevisit }: { initial: RunInitial; onExit: () => void; onSeasonEnd: (s: CompanyState, meta: RunMeta) => void; onRevisit: (run: RunInitial) => void }): JSX.Element {
   const run = useRun(initial);
   const { state, apply, meta } = run;
   const scenario = scenarioById(state.config.scenarioId)!;
   const reducedMotion = useReducedMotion();
+  const [shortMorning, setShortMorning] = useState(() => matchMedia(SHORT_MORNING).matches);
+  useEffect(() => {
+    const media = matchMedia(SHORT_MORNING);
+    const update = () => setShortMorning(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   useEffect(() => {
     const update = () => setPrefs(loadPrefs());
     window.addEventListener(PREFS_EVENT, update);
     return () => window.removeEventListener(PREFS_EVENT, update);
   }, []);
-  const [selected, setSelected] = useState<string | null>(() => windowRequests(initial.state).find(r => r.status === 'waiting')?.id ?? null);
+  const [restored] = useState(() => readWorkingDrafts(initial.state, initial.meta.id, initial.meta.readOnly));
+  const draftStorage = useRef({ id: initial.meta.id, raw: restored.raw });
+  const [draftSave, setDraftSave] = useState<'saved' | 'stale' | 'unavailable'>('saved');
+  const [selected, setSelected] = useState<string | null>(() => {
+    const waiting = windowRequests(initial.state).filter(r => r.status === 'waiting');
+    const handoff = waiting.find(r => r.id === initial.focusRequestId);
+    return handoff?.id ?? restored.drafts.customer ?? waiting.find(r => r.id === initial.meta.branchPromise?.decisionRequestId)?.id ?? waiting[0]?.id ?? null;
+  });
   const [seenBridge] = useState(dayTwoBridgeSeen);
-  const [windowView, setWindowView] = useState<'customers' | 'commissions'>('customers');
-  const [projectSelection, setProjectSelection] = useState<ProjectSelection>({ id: 'clem-ten', approach: null });
-  const [ordinaryDrafts, setOrdinaryDrafts] = useState<Record<string, OrdinaryDraft>>({});
+  const commissionChoice = initial.meta.branchDay === initial.state.day && initial.meta.branchCommission?.commandCount === initial.state.commands.length ? initial.meta.branchCommission : undefined;
+  const [windowView, setWindowView] = useState<'customers' | 'commissions'>((restored.drafts.atCommission || (commissionChoice && !restored.drafts.customer)) ? 'commissions' : 'customers');
+  const [reviewingReplies, setReviewingReplies] = useState(false);
+  const openReplyReview = useCallback(() => setReviewingReplies(true), []);
+  const [projectSelection, setProjectSelection] = useState<ProjectSelection>(restored.drafts.commission ?? { id: commissionChoice?.projectId ?? 'clem-ten', approach: null });
+  const [ordinaryDrafts, setOrdinaryDrafts] = useState<Record<string, OrdinaryDraft>>(restored.drafts.ordinary);
   const onDraft = useCallback((id: string, draft: OrdinaryDraft) => setOrdinaryDrafts(current => ({ ...current, [id]: draft })), []);
+  useEffect(() => {
+    if (meta.readOnly || run.saved !== 'saved') return;
+    const last = draftStorage.current;
+    const { raw, result } = writeWorkingDrafts(state, meta.id, last.id === meta.id ? last.raw : null, ordinaryDrafts, selected, projectSelection, windowView === 'commissions');
+    draftStorage.current = { id: meta.id, raw };
+    setDraftSave(result);
+  }, [meta.id, meta.readOnly, run.saved, state, ordinaryDrafts, selected, projectSelection, windowView]);
   const [chosenPlace, setPlace] = useState<'window' | 'work' | 'studio'>('window');
   const workspaceHeading = useRef<HTMLHeadingElement>(null);
   const placeScroll = useRef({ window: 0, work: 0, studio: 0 });
   const undoFocus = useRef(false);
   const guideFocus = useRef<number | null>(null);
-  const [pendingFocus, setPendingFocus] = useState<string | null>(null);
+  const [pendingFocus, setPendingFocus] = useState<string | null>(() => initial.focusRequestId && selected === initial.focusRequestId ? '[data-customer-heading]' : null);
   const deferStudioLesson = useRef(false);
   const navigate = useCallback((destination: 'window' | 'work' | 'studio', customer = false) => {
     placeScroll.current[chosenPlace] = window.scrollY;
@@ -193,17 +235,29 @@ export function Game({ initial, onExit, onSeasonEnd }: { initial: RunInitial; on
     for (const selector of pendingFocus.split(',')) {
       const target = document.querySelector<HTMLElement>(selector);
       if (!target || target.matches(':disabled')) continue;
-      target.focus();
-      if (document.activeElement === target) { setPendingFocus(null); return; }
+      const storyHandoff = pendingFocus === '[data-customer-heading]' && target.id === `tn-${initial.focusRequestId}`;
+      const nextWindow = pendingFocus === '#window-h';
+      target.focus({ preventScroll: storyHandoff || nextWindow });
+      if (document.activeElement === target) {
+        if (storyHandoff) frameStoryHandoff(target);
+        if (nextWindow) {
+          window.scrollTo({ top: 0, behavior: 'instant' });
+          // A street decision can fill the entire space above the queue.
+          target.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        }
+        setPendingFocus(null);
+        return;
+      }
     }
     // A pending plan can temporarily disable Open. Honour the handoff when ready unless the player moves on.
     const cancel = () => setPendingFocus(null);
     const movedFocus = (event: FocusEvent) => { if (event.target instanceof HTMLElement && event.target.matches('button, input, select, textarea, a[href], summary')) cancel(); };
     document.addEventListener('pointerdown', cancel, { once: true });
-    document.addEventListener('keydown', cancel, { once: true });
+    // The Enter or Space that chose a customer can still be bubbling.
+    document.addEventListener('keydown', cancel, { capture: true, once: true });
     document.addEventListener('focusin', movedFocus);
-    return () => { document.removeEventListener('pointerdown', cancel); document.removeEventListener('keydown', cancel); document.removeEventListener('focusin', movedFocus); };
-  }, [pendingFocus, morning.result, place]);
+    return () => { document.removeEventListener('pointerdown', cancel); document.removeEventListener('keydown', cancel, true); document.removeEventListener('focusin', movedFocus); };
+  }, [pendingFocus, morning.result, place, initial.focusRequestId]);
   useEffect(() => { if (held || (busy && done)) setPlace('work'); }, [held, busy, done]);
   const playedDay = (blocking || readingEvening) && play ? Math.floor(play.before.minute / RULES.minutesPerDay) : state.day;
   const { show } = dialogs;
@@ -268,6 +322,8 @@ export function Game({ initial, onExit, onSeasonEnd }: { initial: RunInitial; on
     });
     if (prefs.sound) sounds.decline();
     setSelected(ids.at(-1) ?? null);
+    setWindowView('customers');
+    setPlace('window');
     setPendingFocus('.reply-receipt');
     announce(`${ids.length} requests declined. Undo restores one reply at a time until you open.`);
   }, [apply, prefs.sound, announce]);
@@ -334,6 +390,7 @@ export function Game({ initial, onExit, onSeasonEnd }: { initial: RunInitial; on
     const before = run.current();
     const err = flushSync(() => apply({ type: 'choose', newsId, option }));
     if (err) return say(err);
+    clearToast();
     setPendingFocus('[data-customer-heading], .reply-receipt, #window-h');
     const request = run.current().requests.find((r) => !before.requests.some((old) => old.id === r.id));
     if (!request) {
@@ -344,7 +401,7 @@ export function Game({ initial, onExit, onSeasonEnd }: { initial: RunInitial; on
     const ticket = document.getElementById(`tn-${request.id}`);
     ticket?.focus({ preventScroll: true });
     ticket?.closest('.ticket')?.scrollIntoView({ block: 'nearest', behavior: reducedMotion ? 'auto' : 'smooth' });
-  }, [apply, run, say, reducedMotion]);
+  }, [apply, run, say, reducedMotion, clearToast]);
   const onRemove = useCallback((i: number) => doCommand({ type: 'setMenu', offers: run.current().menu.filter((_, k) => k !== i) }), [doCommand, run]);
   const onSaveOffer = useCallback((o: OfferSpec, slot: number) => {
     const offers = [...run.current().menu];
@@ -382,20 +439,16 @@ export function Game({ initial, onExit, onSeasonEnd }: { initial: RunInitial; on
     guide.reach(3);
     window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
   }, [apply, open, next, play, clearSpoken, run, say, guide, reducedMotion, morning.result]);
-  const goNext = useCallback((then?: () => void) => {
+  const onNext = useCallback(() => {
     next();
     clearSpoken();
     deferStudioLesson.current = true;
     guide.reach(4);
     setWindowView('customers');
     setPlace('window');
-    requestAnimationFrame(() => {
-      window.scrollTo({ top: 0 });
-      if (then) then();
-      else document.getElementById('window-h')?.focus({ preventScroll: true });
-    });
+    // The next plan may still be computing when the evening closes.
+    setPendingFocus('#window-h');
   }, [next, guide, clearSpoken]);
-  const onNext = useCallback(() => goNext(), [goNext]);
   const onInsight = useCallback((a: InsightAction) => {
     if (a === 'books') return show({ kind: 'books' });
     if (a === 'hire') {
@@ -473,9 +526,9 @@ export function Game({ initial, onExit, onSeasonEnd }: { initial: RunInitial; on
   const projectNotice = !composingProject && hasStudioRules(state.rulesVersion)
     ? <ProjectNotice state={state} onOpen={openProjects} sketch={pendingSketch ? projectBrief(state, projectSelection.id, projectSelection.approach!, projectSelection.sourceId).title : undefined} />
     : null;
-  const projectAtRoster = foldedMorning && windowView === 'customers';
+  const projectAtRoster = (foldedMorning || shortMorning) && windowView === 'customers';
   const queue = queueSnapshot ? (
-    <WindowQueue foldedMorning={foldedMorning} afterRoster={projectAtRoster ? projectNotice : null} plan={queueSnapshot.plan} pending={morning.result ? undefined : planningMessage} updatingProof={morning.draftPending} onReserve={onReserve} scene={windowScene} onUndo={onUndo} canUndo={run.canUndo && !blocking && !!morning.result} state={queueSnapshot.state} forecasts={queueSnapshot.plan.forecasts} selected={queueSnapshot.selected} disabled={blocking || !morning.result} locked={locked} onAccept={onAccept} ordinaryDrafts={ordinaryDrafts} onDraft={onDraft} onDecline={onDecline} onSelect={onSelect} onTakeAll={takeAll} onTakeSome={takeSome} onDeclineAll={declineAll} onDesign={designForWalkers} onQuickOffer={onQuickOffer} onLevers={onLevers} onReprice={onReprice} onPace={onPace} outlook={outlook} paceOpen={!opens || state.day >= opens.pace} aiOpen={!opens || state.day >= opens.ai} flyersOpen={!opens || state.day >= opens.flyers} rivals={ghosts ? GHOST_IDS.map((id) => ({ label: GHOSTS[id].label, served: ghosts[id].served[state.day - 1] ?? 0 })) : null} />
+    <WindowQueue christmas={prefs.christmas} foldedMorning={foldedMorning} shortMorning={shortMorning} afterRoster={projectAtRoster ? projectNotice : null} plan={queueSnapshot.plan} pending={morning.result ? undefined : planningMessage} updatingProof={morning.draftPending} onReserve={onReserve} scene={windowScene} onUndo={onUndo} canUndo={run.canUndo && !blocking && !!morning.result} state={queueSnapshot.state} forecasts={queueSnapshot.plan.forecasts} selected={queueSnapshot.selected} disabled={blocking || !morning.result} locked={locked} onAccept={onAccept} ordinaryDrafts={ordinaryDrafts} onDraft={onDraft} onDecline={onDecline} onSelect={onSelect} onTakeAll={takeAll} onTakeSome={takeSome} onDeclineAll={declineAll} onReviewReplies={openReplyReview} onDesign={designForWalkers} onQuickOffer={onQuickOffer} onLevers={onLevers} onReprice={onReprice} onPace={onPace} outlook={outlook} paceOpen={!opens || state.day >= opens.pace} aiOpen={!opens || state.day >= opens.ai} flyersOpen={!opens || state.day >= opens.flyers} rivals={ghosts ? GHOST_IDS.map((id) => ({ label: GHOSTS[id].label, served: ghosts[id].served[state.day - 1] ?? 0 })) : null} />
   ) : <section className="queue workspace-queue" aria-label="Morning plan"><div className="window-scene">{windowScene}</div>{planningMessage}</section>;
   const opening = newToday(opens, state.day);
   // The midweek paper, once, on the morning the season turns; rivals as they stood at last night's close.
@@ -484,10 +537,13 @@ export function Game({ initial, onExit, onSeasonEnd }: { initial: RunInitial; on
     [state.day, ghosts], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const phase = phaseFor(scenario, Math.min(state.day, RULES.days - 1));
+  const replayTarget = meta.branchDay === state.day ? meta.branchPromise : undefined;
+  const revisitedOrder = replayTarget && state.requests.find(r => r.id === replayTarget.decisionRequestId);
+  const owedOnReplay = replayTarget && state.requests.find(r => r.id === replayTarget.requestId);
 
   return (
     <GuideContext.Provider value={guideApi}>
-      <div className={`game${playing ? ' is-playing' : ''}${composingProject ? ' is-composing' : ''}${readingEvening ? ' is-evening' : ''}`}>
+      <div className={`game${playing ? ' is-playing' : ''}${composingProject ? ' is-composing' : ''}${readingEvening ? ' is-evening' : ''}`} data-christmas={prefs.christmas || undefined}>
         <TopBar
           state={state}
           play={blocking || readingEvening ? play : null}
@@ -505,15 +561,18 @@ export function Game({ initial, onExit, onSeasonEnd }: { initial: RunInitial; on
           {initial.meta.readOnly && <div className="banner banner-action"><p role="status">{meta.readOnly ? 'Replay preview. Changes here are not saved. Save a copy to keep this season and your next moves in this browser.' : 'Copy saved in this browser. Your next moves will save automatically.'}</p>{meta.readOnly && <button type="button" className="btn" onClick={run.keepCopy}>Save a copy and continue</button>}</div>}
           {!run.storageOk && <p className="banner" role="status">This browser could not save your latest moves. Previously saved seasons remain stored. Keep this tab open to retain the moves since the last successful save.</p>}
           {run.saved === 'stale' && <p className="banner">This season continued in another tab. Moves here are no longer saved; reopen it from the street map.</p>}
+          {run.saved === 'saved' && draftSave !== 'saved' && <p className="banner" role="status">{draftSave === 'stale' ? 'This season changed in another tab. Keep this tab open to retain your latest draft edits.' : 'This browser could not save your latest draft edits. Keep this tab open to retain them.'}</p>}
           {state.cash < 0 && !state.finished && <p className="banner banner-bad">The studio is overdrawn. Wages still go out each morning; promises still have to be kept.</p>}
         </TopBar>
 
         <main className={`stage workspace-stage place-${place}`}>
-          <h1 className="vh" tabIndex={-1} data-screen-heading>Lantern Works, {scenario.name}, {dayLabel(playedDay)}</h1>
+          <h1 className="vh" tabIndex={-1} data-screen-heading={!(held || (commissionChoice && place === 'window' && windowView === 'commissions')) || undefined}>Lantern Works, {scenario.name}, {dayLabel(playedDay)}</h1>
           <a className="skip-link" href="#workspace-heading" onClick={event => { event.preventDefault(); workspaceHeading.current?.focus(); }}>Skip to the current workspace</a>
           <h2 ref={workspaceHeading} tabIndex={-1} className="vh" id="workspace-heading">{place === 'window' ? 'Window: customer decisions' : place === 'work' ? 'Work: promises and production' : 'Studio: change the business'}</h2>
           {place === 'window' && <section className="workspace-place" aria-label="Window">
             {blocking ? <p>The studio is working. <button type="button" className="btn" onClick={() => navigate('work')}>Watch the work</button></p> : <>
+              {replayTarget && revisitedOrder && owedOnReplay && <p className="promise-replay-brief">Try another plan for {castName(revisitedOrder.castId)}’s order. See what happens to {castName(owedOnReplay.castId)}’s print by {dayLabel(replayTarget.day)}.</p>}
+              {state.day <= 1 && state.config.continuation && windowView === 'customers' && <SeasonMemory state={state} onPatterns={() => onInsight('patterns')} onSelect={onSelect} />}
               {!composingProject && news?.choice === null && <div id="pending-news"><p className="pending-news">Street news needs your answer before opening.</p><NewsCard state={state} news={news} disabled={false} onChoose={onChoose} /></div>}
               {!composingProject && (dueTonight > 0 || (projectNotice && !projectAtRoster)) && <div className="window-tools">
                 {dueTonight > 0 && <button type="button" className="due-link" onClick={() => navigate('work')}>{dueTonight} {dueTonight === 1 ? 'launch' : 'launches'} due tonight. See Work</button>}
@@ -528,7 +587,9 @@ export function Game({ initial, onExit, onSeasonEnd }: { initial: RunInitial; on
             </>}
           </section>}
           {(place === 'work' || visitedWork) && <section className="workspace-place work-place" aria-label="Work" hidden={place !== 'work'} style={place !== 'work' ? { display: 'none' } : undefined}>
-            {place === 'work' && play && done && <Evening play={play} live={state} ghosts={ghosts} reducedMotion={reducedMotion} onAction={onInsight} onHourByHour={onHourByHour} onInvitation={!finalEvening ? openInvitation : undefined} canHire={!applyCommand(state, { type: 'hire' }).error} onPrep={onPrep} opens={opens} extra={<>{tally && <p className="small tally">Season so far: {tally}</p>}{notice && evening && <p className="small notice">On the noticeboard: {notice}</p>}</>} />}
+            {place === 'work' && play && done && <Evening christmas={prefs.christmas} play={play} live={state} ghosts={ghosts} reducedMotion={reducedMotion} onAction={onInsight} onHourByHour={onHourByHour} onInvitation={!finalEvening ? openInvitation : undefined} canHire={!applyCommand(state, { type: 'hire' }).error} onPrep={onPrep} opens={opens} meta={meta} onRevisit={!meta.readOnly && run.saved === 'saved' ? onRevisit : undefined} extra={<>{tally && <p className="small tally">Season so far: {tally}</p>}{notice && evening && <p className="small notice">On the noticeboard: {notice}</p>}</>} />}
+            {place === 'work' && !play && meta.parentId && meta.branchPromise && state.day > meta.branchPromise.day && <PromiseComparison state={state} target={meta.branchPromise} parentId={meta.parentId} />}
+            {place === 'work' && !play && meta.parentId && meta.branchCommission?.projectId === 'lantern-night' && <GatheringComparison state={state} parentId={meta.parentId} commandCount={meta.branchCommission.commandCount} />}
             <div className="world-col"><div className="world-wrap"><WorldView state={state} play={play} selected={selected} onSelect={onSelect} reducedMotion={reducedMotion} illustrated={prefs.studioView === 'illustrated'} /></div></div>
             {place === 'work' && (play || workDetails) && <>
             {play && held && play.after.call && <CallCard state={play.after} onAnswer={onAnswer} />}
@@ -550,7 +611,8 @@ export function Game({ initial, onExit, onSeasonEnd }: { initial: RunInitial; on
             <CareerProgress state={state} />
           </section>}
         </main>
-        <ActionBar planning={!blocking && !morning.result} proofDecision={proofDecision} place={place} onPlace={navigate} onReview={focusWindow} day={playedDay} finished={state.finished} play={blocking || readingEvening ? play : null} canUndo={run.canUndo && !blocking} onUndo={onUndo} onOpen={openDay} onNext={onNext} outlook={blocking || readingEvening ? null : outlook} newsWaiting={!blocking && !!news && news.choice === null} haggling={blocking ? 0 : haggling(state).length} />
+        <ActionBar planning={!blocking && !morning.result} proofDecision={proofDecision} place={place} onPlace={navigate} onReview={focusWindow} onReviewReplies={outlook?.regularsLeaving.length && routineReplies(state).length > 1 ? openReplyReview : undefined} day={playedDay} finished={state.finished} play={blocking || readingEvening ? play : null} canUndo={run.canUndo && !blocking} onUndo={onUndo} onOpen={openDay} onNext={onNext} outlook={blocking || readingEvening ? null : outlook} newsWaiting={!blocking && !!news && news.choice === null} haggling={blocking ? 0 : haggling(state).length} />
+        {reviewingReplies && <ReplyReview state={state} disabled={blocking || !morning.result} onClose={() => setReviewingReplies(false)} onReply={declineAll} />}
         <LiveRegion text={spoken} />
         <Toast message={toast} onDone={clearToast} />
         <GameDialogs

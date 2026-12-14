@@ -2,7 +2,7 @@ import { describePrint } from './describePrint';
 import { useId, useLayoutEffect, useState } from 'react';
 import { LAYOUTS, PALETTES, TYPEFACES, motifSize, type BriefCopy, type DesignPiece } from '../../engine/design';
 import { Motif } from './Motif';
-import '../../styles/creative.css';
+import '../../styles/print.css';
 
 function linesFor(text: string, width: number, measure: (line: string) => number): string[] {
   const lines: string[] = [];

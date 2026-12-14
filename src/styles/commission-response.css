@@ -8,6 +8,6 @@
 .payoff-customer { float:right; width:72px; height:88px; margin:0 0 .6rem .75rem; overflow:hidden; border-radius:45% 45% 3px 3px; background:#dac7a5; }
 .payoff-invitation { margin-top:1rem; }
 @media (max-width:600px) {
-  .payoff-delivery:is(.payoff-delivered,.payoff-compromised) .payoff-body { grid-template-columns:1fr; gap:.8rem; padding:.65rem .85rem 1rem; }
+  .payoff-delivery:is(.payoff-delivered,.payoff-compromised) .payoff-body { grid-template-columns:minmax(0,1fr); gap:.8rem; padding:.65rem .85rem 1rem; }
   .payoff-delivery:is(.payoff-delivered,.payoff-compromised) .payoff-milestone-art { width:min(100%,240px); box-sizing:border-box; margin-inline:auto; }
 }

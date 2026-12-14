@@ -20,11 +20,13 @@ import jazzWindow from '../neighbourhood/assets/jazz.webp';
 import bench from './assets/press-bench.webp';
 import { COMMIT_MS } from '../game/pressPull';
 import { PressPull, type PressPullHandle } from './PressPull';
+import { MorningPrint } from './MorningPrint';
 import { PromiseChoice } from './PromiseChoice';
 import type { WorldComparison, WorldPressHandle } from './FirstOrderWorld';
 import { sounds } from '../sound';
 import { pressAudioFromGesture, playPressSounds } from '../pressSounds';
 import { JazzStorefront } from './JazzStorefront';
+import winterWindow from '../neighbourhood/assets/christmas-window.webp';
 import { useWindowPush } from './useWindowPush';
 import type { PrintSource } from '../miniature/ArtworkTextures';
 import '../../styles/clem-commission.css';
@@ -36,6 +38,7 @@ const paletteIds = ['linen', 'midnight', 'poppy'] as const;
 const benchStyle = { '--clem-backplate': `url(${bench})` } as CSSProperties;
 const list = new Intl.ListFormat('en');
 type Delivery = NonNullable<ReturnType<typeof deliverFirstOrder>>;
+type PrintedProof = { edition: Draft['edition']; design: Draft['design']; result: Delivery };
 function printSource(edition: Draft['edition'], delivery: Delivery): PrintSource {
   const proof = delivery.piece.brief.proof!;
   return { key: `delivered:${edition}:${hash53(JSON.stringify(proof)).toString(36)}`,
@@ -60,16 +63,18 @@ export default function FirstOrder({ onContinue, promiseStory }: { onContinue: (
   const [backdropDecodedAt, setBackdropDecodedAt] = useState<number | null>(null);
   const backdropReady = useCallback(() => setBackdropDecodedAt(at => at ?? performance.now()), []);
   const status = useRef<HTMLParagraphElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [pressNotice, setPressNotice] = useState<string | null>(null);
+  const busy = pressNotice !== null;
   const [domStroke, setDomStroke] = useState(false);
-  const [printed, setPrinted] = useState<{ edition: Draft['edition']; design: Draft['design']; result: NonNullable<ReturnType<typeof deliverFirstOrder>> }>();
-  const pressing = useRef(false);
+  const [printed, setPrinted] = useState<PrintedProof>();
+  const pressDelivery = useRef<PrintedProof | null>(null);
   const domDeadline = useRef<number | undefined>(undefined);
   const world = useRef<WorldPressHandle>(null);
   const pressContainment = useRef<HTMLStyleElement | null>(null);
   const handle = useRef<PressPullHandle>(null);
   const [error, setError] = useState<string>();
   const { step } = draft;
+  const christmas = prefs.christmas === true;
   const nextMorning = promiseStory && draft.nextMorning === true;
   const replaying = promiseStory && draft.replaying === true;
   const scene = step === 'design' ? 'design' : step === 'press' || step === 'lift' ? 'work' : 'window';
@@ -91,8 +96,9 @@ export default function FirstOrder({ onContinue, promiseStory }: { onContinue: (
   }, [draft, printed, visiblePrint]);
   const delivered = useMemo(() => delivery ? printSource(draft.edition, delivery) : null, [delivery, draft.edition]);
   const other = draft.edition === 'room' ? 'band' : 'room';
-  const alternative = useMemo(() => !promiseStory && step === 'window' ? deliverFirstOrder(selectFirstEdition(draft, other)) : null, [draft, other, promiseStory, step]);
-  const otherDelivered = useMemo(() => alternative ? printSource(other, alternative) : null, [alternative, other]);
+  const canCompare = step === 'window' && (!promiseStory || (nextMorning && replaying));
+  const alternative = useMemo(() => canCompare ? deliverFirstOrder(selectFirstEdition(draft, other)) : null, [draft, other, canCompare]);
+  const otherDelivered = useMemo(() => alternative && !promiseStory ? printSource(other, alternative) : null, [alternative, other, promiseStory]);
   const comparison = useMemo(() => {
     if (!compare || !delivery || !alternative || !delivered || !otherDelivered) return null;
     const facts = compareOutcomes(
@@ -166,53 +172,47 @@ export default function FirstOrder({ onContinue, promiseStory }: { onContinue: (
     if (result.error) setError(result.error);
     else go('press');
   };
-  const continueSeason = (state: CompanyState) => {
+  const continueSeason = (state: CompanyState, focusRequestId?: string) => {
     if (continuing.current) return;
     continuing.current = true;
     const meta = { id: newRunId(), label: promiseStory ? 'A promise: Main Street' : 'First order: Main Street' };
     if (saveRun({ v: 1, rules: state.rulesVersion, ...meta, savedAt: new Date().toISOString(), config: state.config, commands: state.commands })) clearFirstOrder(promiseStory);
-    onContinue({ state, meta });
+    onContinue({ state, meta, focusRequestId });
   };
   const plan = () => {
-    if (pressing.current) return;
+    if (pressDelivery.current) return;
     const result = bookFirstOrder(draft);
     if (result.error) setError(result.error);
     else continueSeason(result.state);
   };
   const pressFailed = () => setError(promiseStory ? 'The print could not be delivered. Try the press again.' : 'The print could not be delivered. You can still plan the rest of the morning.');
   const run = () => {
-    if (!pressing.current) return;
-    pressing.current = false;
+    const proof = pressDelivery.current;
+    if (!proof) return;
+    pressDelivery.current = null;
     clearTimeout(domDeadline.current);
-    setBusy(false);
+    setPressNotice(null);
     setDomStroke(false);
-    countPressDelivery();
-    const result = deliverFirstOrder(draft);
-    if (!result) pressFailed();
-    else {
-      setPrinted({ edition: draft.edition, design: draft.design, result });
-      go('lift');
-    }
-  };
-  const claimPress = () => {
-    if (pressing.current) return false;
-    pressing.current = true;
-    setBusy(true);
-    return true;
-  };
-  const springWithoutDelivery = () => {
-    pressing.current = false;
-    setBusy(false);
-    pressFailed();
-    return null;
+    setPrinted(proof);
+    go('lift');
   };
   const preparePress = () => {
-    if (!claimPress()) return null;
+    if (pressDelivery.current) return null;
     countPressDelivery();
-    return deliverFirstOrder(draft) ?? springWithoutDelivery();
+    const result = deliverFirstOrder(draft);
+    if (!result) {
+      pressFailed();
+      return null;
+    }
+    pressDelivery.current = { edition: draft.edition, design: draft.design, result };
+    setPressNotice('Clem’s print is on the press.');
+    return result;
   };
   const announceDepartures = (names: string[]) => {
-    if (names.length && status.current) status.current.textContent = `${list.format(names)} left without booking.`;
+    if (!names.length) return;
+    const notice = `${list.format(names)} left without booking.`;
+    setPressNotice(notice);
+    if (status.current) status.current.textContent = notice;
   };
   const startDomPress = (trusted: boolean) => {
     const result = preparePress();
@@ -224,7 +224,7 @@ export default function FirstOrder({ onContinue, promiseStory }: { onContinue: (
     return true;
   };
   const pressFromPanel = (trusted: boolean) => {
-    if (pressing.current || world.current?.commitPress(trusted)) return;
+    if (pressDelivery.current || world.current?.commitPress(trusted)) return;
     if (handle.current) handle.current.commit(trusted);
     else if (preparePress()) run();
   };
@@ -254,7 +254,7 @@ export default function FirstOrder({ onContinue, promiseStory }: { onContinue: (
     if (trusted && loadPrefs().sound) sounds.take();
   };
   const renderStreet = (worldView: boolean) => <figure className="first-order-street" data-world={worldView || undefined}>
-    <img src={jazzWindow} alt="" width={1440} height={811} />
+    <img src={christmas ? winterWindow : jazzWindow} alt="" width={1440} height={811} />
     <figcaption><button className="clem-primary" type="button" onClick={() => go('design')}>Meet Clem at the jazz bar</button></figcaption>
   </figure>;
   const renderProof = (result: NonNullable<typeof delivery>) => {
@@ -264,7 +264,7 @@ export default function FirstOrder({ onContinue, promiseStory }: { onContinue: (
   const renderWindow = (worldView: boolean) => (step === 'press' || visiblePrint) && <JazzStorefront
     visible={step === 'window' && !!delivery} world={worldView} framing={push.framing} animate={push.animate}
     hang={push.hang} frozen={compare} onBackdropReady={backdropReady}>
-    {delivery && <div className="clem-window-print" data-delivered-piece={delivery.piece.jobId}>{renderProof(delivery)}</div>}
+    {step === 'window' && delivery && <div className="clem-window-print" data-delivered-piece={delivery.piece.jobId}>{renderProof(delivery)}</div>}
   </JazzStorefront>;
   const closeComparison = () => {
     setCompare(false);
@@ -277,7 +277,9 @@ export default function FirstOrder({ onContinue, promiseStory }: { onContinue: (
 
   const client = <figure className="first-order-client">
     <img src={clemPortrait} alt="" width={768} height={702} decoding="async" onError={event => { event.currentTarget.hidden = true; }} />
-    <figcaption><p className="first-order-line">{promiseStory
+    <figcaption><p className="first-order-line">{christmas
+      ? promiseStory ? '“My sister kept our first ticket. She’s coming for the last set before Christmas. I’d like her to see what she remembers.”' : '“Last set before Christmas. Put a print in the window for anyone still out walking home.”'
+      : promiseStory
       ? '“My sister kept the very first ticket. She’s bringing it tonight. Can you put our old doorway on the poster?”'
       : '“One trio, after the doors open.”'} <span>Clem</span></p></figcaption>
   </figure>;
@@ -327,41 +329,76 @@ export default function FirstOrder({ onContinue, promiseStory }: { onContinue: (
 
   if (nextMorning && draft.promise && delivery) {
     const outcome = firstOrderPromiseOutcome(draft.promise, delivery);
+    const prior = alternative ? firstOrderPromiseOutcome(draft.promise, alternative) : null;
+    const promisedYara = draft.promise === 'yara';
+    const kept = promisedYara ? 'You kept a place for Yara.' : 'You kept your promise.';
     const replay = () => {
       setWindowExtent(undefined);
       setBackdropDecodedAt(null);
       setDraft(replayFirstOrderPromise);
     };
     return (
-      <main id="main" className="clem-commission first-order" data-step="next-morning">
+      <main id="main" className="clem-commission first-order" data-step="next-morning" data-christmas={christmas || undefined}>
         <header className="clem-top"><a href="./">Lantern Works</a><span>Main Street · Day 2</span></header>
         <section className="clem-story" aria-labelledby="first-order-heading">
           <div className="clem-intro">
             <h1 ref={heading} tabIndex={-1} id="first-order-heading" data-screen-heading>{outcome.yaraReturns ? 'Yara is back' : 'Yara’s place is empty'}</h1>
           </div>
-          <div className="clem-panel first-order-morning-note">
-            {outcome.yaraReturns
-              ? <p className="first-order-line">“We practised taking a bow yesterday. By the end even the shy one wanted an encore. Have you got room for our order today?” <span>Yara</span></p>
-              : <p>Yara left without booking yesterday. Her order is gone from the queue this morning.</p>}
-            {outcome.yaraHasRoom && <p>Her order fits today. You can book it at the studio window.</p>}
-            <p>{outcome.roomPrint
-              ? 'Clem propped his sister’s ticket against the print in the window. It was still there when you opened up.'
-              : 'Clem left the musicians’ print in the window. His sister stayed for the encore.'}</p>
-            <p><strong>{outcome.kept ? 'You kept your promise.' : 'You broke your promise.'}</strong> <q>{firstOrderPromises[draft.promise]}</q></p>
-            <button className="clem-primary" type="button" onClick={replay}>Replay the other edition</button>
-            <button className="clem-quiet" type="button" onClick={() => continueSeason(delivery.state)}>Continue into the studio</button>
-          </div>
-          <figure className="clem-panel first-order-morning-print">
+          {!prior && <MorningPrint room={outcome.roomPrint} returned={outcome.yaraReturns}
+            caption={`${outcome.roomPrint ? 'The room' : 'The musicians'} in Clem’s window at ${clockLabel(delivery.piece.deliveredAt! % RULES.minutesPerDay)}`}>
             {renderProof(delivery)}
-            <figcaption>{outcome.roomPrint ? 'The room' : 'The musicians'} hung in Clem’s window yesterday at {clockLabel(delivery.piece.deliveredAt! % RULES.minutesPerDay)}.</figcaption>
-          </figure>
+          </MorningPrint>}
+          {prior && alternative && <section className="first-order-morning-compare" aria-labelledby="first-order-morning-comparison">
+              <h2 id="first-order-morning-comparison">Both mornings</h2>
+              <ul role="list">
+                {firstOrderEditions.map(edition => {
+                  const current = edition.id === draft.edition;
+                  const result = current ? outcome : prior;
+                  const order = current ? delivery : alternative;
+                  return <li key={edition.id} aria-current={current || undefined}>
+                    <MorningPrint room={result.roomPrint} returned={result.yaraReturns}
+                      caption={`In the window at ${clockLabel(order.piece.deliveredAt! % RULES.minutesPerDay)}`}>
+                      {renderProof(order)}
+                    </MorningPrint>
+                    <div className="first-order-morning-result">
+                      <h3>{edition.title}</h3>
+                      <p>{result.roomPrint ? 'Clem’s sister leaves her ticket beside the print.'
+                        : result.yaraReturns ? 'Yara comes back for her new class flyer.' : 'Clem’s sister stays for the encore.'}</p>
+                      <p>{result.yaraReturns ? 'Yara’s order returns' : 'Yara’s order is gone'}</p>
+                      <p>{result.kept ? 'Promise kept' : 'Promise broken'}</p>
+                      <button className={current ? 'clem-primary' : 'clem-quiet'} type="button"
+                        aria-label={result.yaraOrderId ? 'Meet Yara with the musicians’ print' : `Continue with ${edition.title.toLowerCase()}`}
+                        onClick={() => continueSeason(order.state, result.yaraOrderId)}>{result.yaraOrderId ? 'Meet Yara' : 'Continue'}</button>
+                    </div>
+                  </li>;
+                })}
+              </ul>
+            </section>}
+          <div className="clem-panel first-order-morning-note">
+            {outcome.roomPrint && <>
+              <p className="first-order-line">“I sat in all six chairs that first night. You waved every time I moved.” <span>Clem’s sister, on the back of her ticket</span></p>
+              <p>Clem propped his sister’s ticket against the print. It was still there when you opened up.</p>
+            </>}
+            {outcome.yaraReturns
+              ? <p className="first-order-line">{christmas ? '“One woman asked for a Christmas tune. By the third chorus she was leading the line.”' : '“A woman in my class said she had two left feet. By the end she wanted to choose the next song.”'} <span>Yara</span></p>
+              : <p>Yara left without booking. Her order is gone from the queue this morning.</p>}
+            {outcome.yaraHasRoom && <p>There’s room for her order. She smooths out the flyer sketch on the sill and waits for your answer.</p>}
+            {!outcome.roomPrint && <p>Clem’s sister stayed for the encore.</p>}
+            <p><strong>{outcome.kept ? kept : 'You broke your promise.'}</strong> <q>{firstOrderPromises[draft.promise]}</q></p>
+            {!prior && outcome.yaraOrderId && <button className="clem-primary" type="button" onClick={() => continueSeason(delivery.state, outcome.yaraOrderId)}>Meet Yara at the window</button>}
+            <button className={prior || outcome.yaraOrderId ? 'clem-quiet' : 'clem-primary'} type="button" onClick={replay}>Replay the other edition</button>
+            {!prior && !outcome.yaraOrderId && <button className="clem-quiet" type="button" onClick={() => continueSeason(delivery.state)}>Continue into the studio</button>}
+          </div>
         </section>
       </main>
     );
   }
 
+  const promisedTo = draft.promise === 'clem' ? 'Clem' : 'Yara';
+  const matchesPromise = firstOrderEditions.find(edition => edition.id === draft.edition)?.promise === draft.promise;
+
   return (
-    <main id="main" className="clem-commission first-order" data-step={step} data-compact-stage={compactStage || undefined} data-world-comparison={compare && windowInWorld || undefined}
+    <main id="main" className="clem-commission first-order" data-step={step} data-christmas={christmas || undefined} data-promise-story={promiseStory || undefined} data-compact-stage={compactStage || undefined} data-world-comparison={compare && windowInWorld || undefined}
       onPointerMoveCapture={step === 'press' ? preparePressPointer : undefined}
       onPointerDownCapture={step === 'press' ? preparePressPointer : undefined}>
       <header className="clem-top">
@@ -399,7 +436,7 @@ export default function FirstOrder({ onContinue, promiseStory }: { onContinue: (
               <div className="first-order-tools">
                 {!compactStage && client}
                 {promiseStory && <>
-                  <p id="first-order-promise-stakes">Yara is waiting with a print order for her pupils’ showcase. She’d love to see the musicians on Clem’s poster. If they go in the window, she’ll save her order for you tomorrow.</p>
+                  <p id="first-order-promise-stakes">Yara is waiting with a flyer for her new adult dance class. She’d love to see the musicians on Clem’s poster. If they go in the window, she’ll save her order for you tomorrow.</p>
                   <PromiseChoice confirmed={draft.promise} onConfirm={promise => setDraft(current => ({ ...current, promise }))} />
                 </>}
                 <fieldset className="first-order-editions">
@@ -427,18 +464,27 @@ export default function FirstOrder({ onContinue, promiseStory }: { onContinue: (
                   </label>
                 </details>
               </div>
-              <div className="first-order-book">
-                <button className="clem-primary" type="button" disabled={promiseStory && !draft.promise} onClick={book}>Book for {credits(firstOrderOffer.price)}</button>
+              <div className="first-order-book" data-promise={promiseStory || undefined}>
+                {promiseStory && <p id="first-order-proof-stakes" className="first-order-proof-stakes" aria-live="polite">
+                  {draft.promise && (matchesPromise
+                    ? `This proof would keep your promise to ${promisedTo}.`
+                    : `This proof would break your promise to ${promisedTo}.`)}
+                </p>}
+                <button className="clem-primary" type="button" disabled={promiseStory && !draft.promise}
+                  aria-describedby={promiseStory ? 'first-order-proof-stakes' : undefined} onClick={book}>Book for {credits(firstOrderOffer.price)}</button>
                 {!promiseStory && <p className="first-order-due">Promised by {dayLabel(firstOrderOffer.turnaroundDays - 1)}</p>}
               </div>
             </>}
             {step === 'press' && <>
               <h2>{replaying ? `Replaying: ${firstOrderEditions.find(edition => edition.id === draft.edition)!.title}` : 'Clem has booked your proof'}</h2>
               {promiseStory && draft.promise && <p className="first-order-line">“{firstOrderPromises[draft.promise]}”</p>}
-              <p>{firstOrderBuyers} other buyers are waiting. Run the press to make Clem’s print and leave their orders unanswered today.</p>
+              <p className="first-order-press-notice">
+                <span>{firstOrderBuyers} other buyers are waiting. Run the press to make Clem’s print and leave their orders unanswered today.</span>
+                {busy && <span>{pressNotice}</span>}
+              </p>
               <button className="clem-primary" type="button" aria-disabled={busy || undefined} onClick={event => pressFromPanel(event.nativeEvent.isTrusted)}>Run the press</button>
               {!promiseStory && <button className="clem-quiet" type="button" aria-disabled={busy || undefined} onClick={plan}>Plan the rest of the morning</button>}
-              {!replaying && <button className="clem-quiet" type="button" aria-disabled={busy || undefined} onClick={() => { if (!pressing.current) go('design'); }}>Change the proof</button>}
+              {!replaying && <button className="clem-quiet" type="button" aria-disabled={busy || undefined} onClick={() => { if (!pressDelivery.current) go('design'); }}>Change the proof</button>}
             </>}
             {step === 'lift' && delivery && <>
               <h2>{firstOrderBrief.title}</h2>
@@ -447,6 +493,7 @@ export default function FirstOrder({ onContinue, promiseStory }: { onContinue: (
             </>}
             {step === 'window' && delivery && <>
               <p className="first-order-line">“{delivery.response}” <span>Clem</span></p>
+              {christmas && <p className="christmas-story">Clem asks you to leave the lamp on by your print until the last bus has gone.</p>}
               {!compare && delivery.heldOrders.map(name => <p key={name}>{name} holds her order for the next morning.</p>)}
               <div className="first-order-delivery">
                 <p>Hung at {clockLabel(delivery.piece.deliveredAt! % RULES.minutesPerDay)}</p>

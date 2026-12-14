@@ -1,0 +1,5 @@
+.designed-artwork { margin: 0; min-width: 0; position: relative; box-shadow: 0 1px 1px #0002, 0 14px 30px #081c2833; }
+.designed-artwork__print { display: block; width: 100%; height: auto; }
+.designed-artwork figcaption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.designed-artwork__illustrations { transition: opacity .15s; }
+@media (prefers-reduced-motion: reduce) { .designed-artwork__illustrations { transition: none; } }

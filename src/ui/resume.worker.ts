@@ -1,15 +1,12 @@
-import { reconstruct } from './resumeReplay';
-import type { ReplayRequest, ReplayResponse } from './resume';
-import { factsForState } from './screens/saves';
+import { replaySteps, type ReplayRequest, type ReplayResponse } from './resumeReplay';
 
 self.onmessage = (event: MessageEvent<ReplayRequest>) => {
   let response: ReplayResponse;
   try {
-    const steps = reconstruct(event.data.run);
+    const steps = replaySteps(event.data);
     let result = steps.next();
     while (!result.done) result = steps.next();
-    const rebuilt = result.value;
-    response = { ok: true, value: rebuilt && event.data.kind === 'facts' ? factsForState(rebuilt.state) : rebuilt };
+    response = { ok: true, value: result.value };
   } catch {
     response = { ok: false };
   }

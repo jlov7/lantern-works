@@ -184,7 +184,7 @@ export function projectBrief(s: CompanyState, id: ProjectId, approach: ProjectAp
   return brief;
 }
 
-export function lendingSources(s: CompanyState, id: ProjectId, approach: ProjectApproach): CarriedPiece[] {
+export function lendingSources(s: ProjectContext, id: ProjectId, approach: ProjectApproach): CarriedPiece[] {
   return hasCareerRules(s.rulesVersion) && id === 'clem-ten' && approachFor(s, approach).requiresSource ? structuredClone((s.config.continuation?.pieces ?? []).filter(p => p.castId === 'clem' && p.sourceSeason < (s.config.continuation?.season ?? 1))) : [];
 }
 

@@ -27,7 +27,7 @@ export async function shot(page: Page, ticket: string, name: string, captured?: 
   });
 }
 
-type FrameTrace = { deltas: number[]; longFrames: number[] };
+type FrameTrace = { deltas: number[]; longFrames: number[]; earlierLongFrames?: number[] };
 type FrameWindow = Window & { __lwFrames?: FrameTrace & { stop: () => FrameTrace } };
 
 export async function frameDeltas(page: Page, run: () => Promise<void>, ms = 3000): Promise<FrameTrace> {
@@ -35,33 +35,44 @@ export async function frameDeltas(page: Page, run: () => Promise<void>, ms = 300
     const host = window as FrameWindow;
     const deltas: number[] = [];
     const longFrames: number[] = [];
-    let previous: number | undefined;
+    const earlierLongFrames: number[] = [];
+    const start = performance.now();
+    let previous = start;
     let request = requestAnimationFrame(sample);
 
     function sample() {
       const now = performance.now();
-      if (previous !== undefined) deltas.push(now - previous);
+      deltas.push(now - previous);
       previous = now;
       request = requestAnimationFrame(sample);
     }
 
+    // Chromium can deliver a completed frame after observe(), even with
+    // buffered:false. Count the full duration of every overlapping frame.
+    function record(entries: PerformanceEntry[]) {
+      for (const entry of entries) {
+        const list = entry.startTime + entry.duration < start ? earlierLongFrames : longFrames;
+        list.push(entry.duration);
+      }
+    }
     const canObserveLongFrames = typeof PerformanceObserver !== 'undefined'
       && PerformanceObserver.supportedEntryTypes?.includes('long-animation-frame');
     const observer = canObserveLongFrames
-      ? new PerformanceObserver(entries => longFrames.push(...entries.getEntries().map(entry => entry.duration)))
+      ? new PerformanceObserver(entries => record(entries.getEntries()))
       : undefined;
     observer?.observe({ type: 'long-animation-frame', buffered: false });
     host.__lwFrames = {
       deltas,
       longFrames,
+      earlierLongFrames,
       stop: () => {
         cancelAnimationFrame(request);
         if (observer) {
-          longFrames.push(...observer.takeRecords().map(entry => entry.duration));
+          record(observer.takeRecords());
           observer.disconnect();
         }
         delete host.__lwFrames;
-        return { deltas, longFrames };
+        return { deltas, longFrames, earlierLongFrames };
       },
     };
   });
@@ -77,8 +88,9 @@ export async function frameDeltas(page: Page, run: () => Promise<void>, ms = 300
   return trace;
 }
 
-export function assertFrameBudget({ deltas, longFrames }: FrameTrace) {
-  expect(deltas.length, 'Frame samples collected').toBeGreaterThan(0);
+export function assertFrameBudget({ deltas, longFrames, earlierLongFrames }: FrameTrace) {
+  // The first interval starts at setup. Require a complete frame after it.
+  expect(deltas.length, 'Frame samples collected').toBeGreaterThan(1);
   const slowFrames: number[] = [];
   let elapsed = 0;
   for (const delta of deltas) {
@@ -92,6 +104,7 @@ export function assertFrameBudget({ deltas, longFrames }: FrameTrace) {
     over20: slowFrames.length,
     over33: deltas.filter(delta => delta > 33).length,
     longFrames,
+    earlierLongFrames,
   });
   expect(max, 'Maximum frame delta (ms)').toBeLessThanOrEqual(33.4);
   const overBudget = slowFrames.some((end, index) => index >= 2 && end - slowFrames[index - 2]! <= 3000);

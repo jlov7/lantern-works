@@ -9,13 +9,14 @@ import { ordinaryComposition, type OrdinaryDraft } from '../game/ordinaryComposi
 import { DesignedArtwork, DesignedPrint } from './DesignedArtwork';
 import '../../styles/first-proof.css';
 
-export function FirstProof({ castId, briefId, patterns = [], brief, draft, disabled, onChange }: {
+export function FirstProof({ castId, briefId, patterns = [], brief, draft, disabled, updatingQuote, onChange }: {
   castId: string;
   briefId?: string;
   patterns?: CompatiblePattern[];
   brief: DesignBrief;
   draft: OrdinaryDraft;
   disabled: boolean;
+  updatingQuote: boolean;
   onChange: (draft: OrdinaryDraft) => void;
 }) {
   const id = useId();
@@ -26,7 +27,7 @@ export function FirstProof({ castId, briefId, patterns = [], brief, draft, disab
   const choices = ordinaryIntentions(castId, briefId);
   const changePiece = (patch: Partial<typeof piece>) => onChange({ ...draft, design: { ...draft.design, pieces: [{ ...piece, ...patch }] } });
   return <section className="first-proof" aria-labelledby={`${id}-heading`}>
-    <h4 id={`${id}-heading`}>What should it say about this place?</h4>
+    <h4 id={`${id}-heading`}>What should the print say?</h4>
     <div className="first-proof__table">
       <button type="button" className="first-proof__paper" aria-label="Inspect working proof" aria-haspopup="dialog" onClick={event => { event.currentTarget.focus(); setZoomed(false); setInspecting(true); }}><DesignedPrint piece={piece} copy={brief.pieces[0]!.copy} label={brief.pieces[0]!.title} /><span>Inspect print</span></button>
       <fieldset disabled={disabled} className="first-proof__directions"><legend>Tell {CAST_BY_ID[castId]!.name} what you have in mind</legend>
@@ -36,7 +37,10 @@ export function FirstProof({ castId, briefId, patterns = [], brief, draft, disab
     </div>
     {patterns.length > 0 && <fieldset className="first-proof__patterns" disabled={disabled}><legend>Start from a studio pattern</legend><p>Keep this customer's words. Savings apply when the maker knows the pattern.</p>{patterns.map(pattern => <div key={pattern.id}><button type="button" className="btn" onClick={() => onChange({ design: structuredClone(pattern.design) })}>Use {pattern.title}</button><p className="small">{patternBriefingLine(pattern.briefReductions, brief.pieces.map(piece => piece.title))}</p></div>)}<button type="button" className="btn btn-quiet" onClick={() => onChange({ design: structuredClone(brief.defaultDesign) })}>Use the standard proof</button></fieldset>}
     <details className="first-proof__own-line" open={lineOpen} onToggle={event => setLineOpen(event.currentTarget.open)}><summary>Add a line of your own</summary><label>Your line <span>{piece.headline?.length ?? 0}/64</span><input type="text" value={piece.headline ?? ''} maxLength={64} disabled={disabled} onChange={event => changePiece({ headline: event.target.value })} /></label></details>
-    <p className="first-proof__promise">These choices are included in the quoted price and work. Taking the request adds this print to your season. Unaccepted edits are lost if you leave the season or reload.</p>
+    <p className="first-proof__promise">
+      <span aria-hidden={updatingQuote || undefined}>These choices are included in the quote. A saved season keeps this draft in this browser while the customer is waiting.</span>
+      {updatingQuote && <span role="status">Updating the quote for this proof. Keep editing. You can approve the print when the quote is ready.</span>}
+    </p>
     {inspecting && <Modal title="Your working proof" onClose={() => setInspecting(false)}>
       <div className="first-proof-inspection">
         <div className="first-proof-inspection__tools">

@@ -1,15 +1,16 @@
-import { memo, useState, type CSSProperties, type JSX } from 'react';
+import { memo, useContext, useState, type CSSProperties, type JSX } from 'react';
 import { objection } from '../engine/demand';
 import { GOALS } from '../engine/goals';
 import { CAST_BY_ID, RULES, SEGMENTS } from '../engine/rules';
 import { counterFor, fits, reactionTo, type Forecast } from '../engine/selectors';
-import { hasAuthorshipRules, hasCreativePromiseRules, hasStudioRules } from '../engine/versions';
+import { hasAuthorshipRules, hasCreativePromiseRules, hasStudioRules, SPARE_CHAIR_RULES_VERSION } from '../engine/versions';
 import { ordinaryBrief, ordinaryRequestLine } from '../engine/ordinary';
 import { compatiblePatterns } from '../engine/patterns';
 import type { CreativeIntention, DesignSpec } from '../engine/design';
+import { CustomerPortrait } from './atelier/AtelierWindow';
 import { StudioSlot } from './game/StudioSlot';
 import { isRegular, redoBpToday, routedToAi } from '../engine/sim';
-import type { CompanyState, Request } from '../engine/types';
+import type { Command, CompanyState, Request } from '../engine/types';
 import { credits, dayLabel, hours, oneIn, SOURCE_LABEL } from './format';
 import { bookingLine } from './game/booking';
 import type { MorningPlan, TicketPlan } from './game/morningPlan';
@@ -23,8 +24,13 @@ import { rememberedLine } from './game/regulars';
 import { FirstProof } from './creative/FirstProof';
 import type { OrdinaryDraft } from './game/ordinaryComposition';
 import { Coach } from './game/Guide';
+import { GuideContext } from './game/guideSteps';
 import { returnAfterReply } from './game/morningReplies';
 import { laterRequestCopy } from './game/careerContinuity';
+import { RedoChanges } from './game/RedoChanges';
+import { RescueProof } from './game/RescueProof';
+import { missedPromiseForReturn } from './game/closingDispatch';
+import { briefFor } from './game/portfolio';
 
 const ORDINAL = ['', 'first', 'second', 'third', 'fourth', 'fifth'];
 
@@ -37,19 +43,24 @@ interface Props {
   forecast: Forecast | null;
   baseline: Forecast;
   selected: boolean;
+  showPortrait: boolean;
+  christmas?: boolean;
   disabled: boolean;
-  proofDisabled?: boolean;
+  updatingProof: boolean;
   onAccept: (id: string, counter?: boolean, maker?: string, design?: DesignSpec, intention?: CreativeIntention) => void;
   draft?: OrdinaryDraft;
   onDraft: (id: string, draft: OrdinaryDraft) => void;
   onDecline: (id: string) => void;
   onSelect: (id: string) => void;
+  paceOpen: boolean;
+  onBookCapacity: (commands: Command[]) => void;
   /** A short row: no quote, no shared caveat, and the fit line only when something is wrong. */
   compact?: boolean;
 }
 
 /** A neighbour at the window who would buy: the decision. Answered tickets fold to one line. */
-export const Ticket = memo(function Ticket({ state, plan, calendar, request, forecast, baseline, selected, disabled, proofDisabled = disabled, onAccept, onDecline, onReserve, draft, onDraft, compact = false }: Props): JSX.Element {
+export const Ticket = memo(function Ticket({ state, plan, calendar, request, forecast, baseline, selected, showPortrait, christmas, disabled, updatingProof, onAccept, onDecline, onReserve, draft, onDraft, paceOpen, onBookCapacity, compact = false }: Props): JSX.Element {
+  const { step } = useContext(GuideContext);
   const cast = CAST_BY_ID[request.castId]!;
   const style = { '--hue': cast.hue } as CSSProperties;
   // The sale stamp only animates for a sale made while this ticket was on screen.
@@ -91,7 +102,9 @@ export const Ticket = memo(function Ticket({ state, plan, calendar, request, for
 
   const reaction = reactionTo(state, request);
   const line = ordinaryRequestLine(request) ?? laterRequestCopy(state, request, request.offer)?.request ?? cast.lines[request.lineIndex] ?? cast.lines[0];
-  const memory = rememberedLine(state, request);
+  const amends = request.source === 'amends' && hasAuthorshipRules(state.rulesVersion);
+  const original = amends && selected && !compact ? missedPromiseForReturn(state, request.castId, request.day) : null;
+  const memory = original ? null : rememberedLine(state, request);
   const source = SOURCE_LABEL[request.source];
   const separate = separateOrderLine(state, request);
   const buying = reaction.kind === 'buy';
@@ -101,6 +114,9 @@ export const Ticket = memo(function Ticket({ state, plan, calendar, request, for
   const goal = (GOALS[state.config.scenarioId] ?? []).find((g) => g.counts?.(request) && !g.met(state));
   // A neighbour you have already delivered for: the relationship the end screen celebrates, visible at the window.
   const servedBefore = state.contracts.filter((c) => c.castId === request.castId && c.jobIds.every((id) => state.jobs.find((j) => j.id === id)?.status === 'delivered')).length;
+  const inheritedRegular = state.rulesVersion === SPARE_CHAIR_RULES_VERSION
+    && !state.lostCast.includes(request.castId)
+    && state.config.continuation?.relationships.some(r => r.castId === request.castId && r.regular && !r.lost);
   const workText = work?.first === null ? `The plan does not finish their first launch by ${work.firstDue === state.day ? 'tonight' : dayLabel(work.firstDue)}.` : null;
   const toAi = state.staffing.aiTier !== 'none' && routedToAi(state.staffing, request);
   const bp = redoBpToday(state, toAi ? 'ai' : 'human', request.need);
@@ -110,7 +126,8 @@ export const Ticket = memo(function Ticket({ state, plan, calendar, request, for
   // with Show. The harsh panel read a window of full cards as "a wall of text".
   const tags: { key: string; cls: string; text: string; title?: string }[] = [];
   // A regular leads: turned away or left waiting, they do not come back.
-  if (servedBefore > 0) tags.push({ key: 'regular', cls: 'tag-regular', text: `back for a ${ORDINAL[Math.min(servedBefore + 1, 5)]} launch`, title: hasAuthorshipRules(state.rulesVersion) ? 'A regular. Decline clearly to leave room for a later visit; leaving them unanswered loses the relationship.' : "A regular: turned away, or left waiting when you open, they won't come back" });
+  if (servedBefore > 0 && !amends) tags.push({ key: 'regular', cls: 'tag-regular', text: `back for a ${ORDINAL[Math.min(servedBefore + 1, 5)]} launch`, title: hasAuthorshipRules(state.rulesVersion) ? 'A regular. Decline clearly to leave room for a later visit; leaving them unanswered loses the relationship.' : "A regular: turned away, or left waiting when you open, they won't come back" });
+  if (inheritedRegular && servedBefore === 0) tags.push({ key: 'regular', cls: 'tag-regular', text: 'returning regular' });
   if (source) tags.push({ key: 'source', cls: `tag-source tag-${request.source}`, text: source });
   if (request.need === 'nuanced') tags.push({ key: 'careful', cls: 'tag-careful', text: 'tricky brief' });
   if (goal) tags.push({ key: 'goal', cls: 'tag-goal', text: `side goal (${goal.progress(state)})`, title: goal.label });
@@ -120,37 +137,29 @@ export const Ticket = memo(function Ticket({ state, plan, calendar, request, for
   const quickBrief = deal && hasCreativePromiseRules(state.rulesVersion) ? ordinaryBrief(request, deal) : null;
   const proof = quickBrief ? draft ?? { design: quickBrief.defaultDesign } : undefined;
   const take = (counter = false, maker?: string) => onAccept(request.id, counter, maker, proof?.design, proof?.intention);
+  const showStudioSlot = hasStudioRules(state.rulesVersion) && !request.offer && ['walkin', 'word', 'flyer', 'news'].includes(request.source) && isRegular(state, request.castId);
+  const slotByReply = !!inheritedRegular && buying;
+  const studioSlot = showStudioSlot && <StudioSlot state={state} request={request} design={proof?.design} intention={proof?.intention} disabled={disabled} byReply={slotByReply} onReserve={(id, startsInDays) => onReserve(id, startsInDays, proof?.design, proof?.intention)} />;
   // Medals need 90% of promises kept. In the last days, with no miss to spare even if everything in the works goes
   // out, a bet on this buyer is a bet on the medal. Earlier there is time to make it up, so it is not said.
   const kept = state.jobs.filter((j) => j.status === 'delivered' || j.status === 'active' || j.status === 'scheduled').length;
   const stake = RULES.days - state.day <= 4 && Math.floor(kept / 9) - state.jobs.filter((j) => j.status === 'missed').length <= 0;
   // The choice of maker replaces the one Take button when at least one of them fits.
   const choose = makers?.some((m) => m.fits) ? makers : null;
+  const changes = disabled || updatingProof ? [] : plan.redoChanges.filter(row => row.maker === (choose ? maker : undefined));
+  const redoId = changes.length ? `redo-${request.id}` : undefined;
   const risk = forecast && deal && !choose ? forecastRisk(state, forecast, baseline, deal.launches, tight, stake) : null;
   const when = work ? `${choose || work.first === null ? '' : `${work.launches > 1 ? 'first launch: ' : ''}about ${hours(work.first)}, `}due ${work.firstDue === state.day ? 'tonight' : dayLabel(work.firstDue)}` : null;
 
-  return (
-    <li id={`ticket-${request.id}`} tabIndex={-1} className={`ticket ticket-waiting ticket-row${compact ? ' ticket-compact' : ''}${selected ? ' is-selected' : ''}`} style={style} aria-labelledby={`tn-${request.id}`}>
-      <div className="ticket-head">
-        <span className="ticket-dot" aria-hidden="true" />
-        <h3 className="ticket-name" id={`tn-${request.id}`} tabIndex={-1} data-customer-heading>
-          {cast.name}
-        </h3>
-        <span className="ticket-biz">{cast.business}</span>
-        {shown.map((t) => (
-          <span key={t.key} className={`tag ${t.cls}`} title={t.title}>
-            {t.text}
-          </span>
-        ))}
-        {!open && tags.length > 1 && <span className="ticket-more-n small">+{tags.length - 1}</span>}
-      </div>
-      {open && !compact && (
-        <><p className="ticket-line">{line}</p>{memory && <p className="ticket-memory">“{memory}”</p>}{servedBefore > 0 && hasAuthorshipRules(state.rulesVersion) && <p className="small">If you decline before promising, no promise is broken. {returnAfterReply(state, request.castId)} Leaving this request unanswered when you open loses the relationship.</p>}</>
-      )}
-      {open && !compact && quickBrief && proof && <FirstProof castId={request.castId} briefId={request.briefId} patterns={compatiblePatterns(state, quickBrief)} brief={quickBrief} draft={proof} disabled={proofDisabled} onChange={next => onDraft(request.id, next)} />}
-      <p className="verdict verdict-buy">
+  // Keep the guide's price, explanation and first commitment beside each other as it advances.
+  const guidedFirstPromise = step === 0 || step === 1;
+  const quote = <p className="verdict verdict-buy">
         {!buying && !ask && reaction.kind === 'walk' && <span>Will not buy: {objection(reaction.reason, request.segment)}</span>}
-        {offer && request.offer && offer.price === 0 ? (
+        {offer && amends ? (
+          <>
+            <strong>{briefFor(request, offer, state.config, undefined, state.rulesVersion).headline}</strong> · Free launch{when ? `, ${when}` : ''}.
+          </>
+        ) : offer && request.offer && offer.price === 0 ? (
           <>
             Back after last time: <strong>a free launch</strong>, made with care{when ? `, ${when}` : ''}.
           </>
@@ -168,7 +177,38 @@ export const Ticket = memo(function Ticket({ state, plan, calendar, request, for
           )
         )}
         {risk && <span className={`fit fit-${risk.tone}`}> {risk.chip}</span>}
-      </p>
+      </p>;
+  return (
+    <li id={`ticket-${request.id}`} tabIndex={-1} className={`ticket ticket-waiting ticket-row${compact ? ' ticket-compact' : ''}${selected ? ' is-selected' : ''}`} style={style} aria-labelledby={`tn-${request.id}`}>
+      <div className="ticket-brief">
+      <div className="ticket-head">
+        {showPortrait && <span className="ticket-portrait" aria-hidden="true"><CustomerPortrait castId={request.castId} /></span>}
+        <span className="ticket-dot" aria-hidden="true" />
+        <h3 className="ticket-name" id={`tn-${request.id}`} tabIndex={-1} data-customer-heading>
+          {cast.name}
+        </h3>
+        <span className="ticket-biz">{cast.business}</span>
+        {shown.map((t) => (
+          <span key={t.key} className={`tag ${t.cls}`} title={t.title}>
+            {t.text}
+          </span>
+        ))}
+        {!open && tags.length > 1 && <span className="ticket-more-n small">+{tags.length - 1}</span>}
+      </div>
+      {slotByReply && <>{quote}{studioSlot}</>}
+      {original ? <div className="repair-visit">
+        <p><strong>Missed {dayLabel(original.day)} · {original.title}</strong></p>
+        <p>{credits(original.refund)} refunded{original.fee ? ` · ${credits(original.fee)} fee` : ''}</p>
+        <p className="ticket-line">“{request.castId === 'oscar' ? 'There’s room on the taproom wall for a new print. Have you got time for one?' : 'I came back to ask about a new print. Have you got time for one?'}”</p>
+      </div> : open && !compact && <p className="ticket-line">{line}</p>}
+      {christmas && open && !compact && quickBrief && state.day === 0 && request.castId === 'clem' && <p className="christmas-story">“The last set before Christmas. Leave it where people can see it from the pavement.”</p>}
+      {!slotByReply && !guidedFirstPromise && quote}
+      {open && !compact && memory && <p className="ticket-memory">“{memory}”</p>}
+      {open && !compact && amends && <p className="small">Deliver the new print to reopen the relationship.</p>}
+      {open && !compact && !amends && servedBefore > 0 && hasAuthorshipRules(state.rulesVersion) && <p className="small">If you decline before promising, no promise is broken. {returnAfterReply(state, request.castId)} Leaving this request unanswered when you open loses the relationship.</p>}
+      </div>
+      {open && !compact && quickBrief && proof && <FirstProof castId={request.castId} briefId={request.briefId} patterns={compatiblePatterns(state, quickBrief)} brief={quickBrief} draft={proof} disabled={disabled && !updatingProof} updatingQuote={updatingProof} onChange={next => onDraft(request.id, next)} />}
+      {!slotByReply && guidedFirstPromise && quote}
       {request.source === 'booking' && <p className="small booking-line">{choose ? `One neighbour towards your medal count, ${deal.launches} launches starting tomorrow. Each maker's first-launch work is below, before tomorrow's new buyers. If it all goes out on time, big-night neighbours hear about it.` : bookingLine(state, request)}</p>}
       {!compact && !separate && request.source !== 'booking' && !request.offer && (open || servedBefore > 0) && <p className="small ticket-future">{servedBefore > 0 ? hasAuthorshipRules(state.rulesVersion) ? 'A clear reply keeps the door open. Silence loses the relationship.' : 'Keep this regular: left out, they will not return.' : `On time: stronger "${SEGMENTS[request.segment].label}" word of mouth.`}</p>}
       {separate && <p className="small ticket-future">{separate}</p>}
@@ -200,7 +240,8 @@ export const Ticket = memo(function Ticket({ state, plan, calendar, request, for
           )}
         </div>
       )}
-      {!choose && fix && (
+      {!choose && plan.rescue && <RescueProof state={state} plan={plan.rescue} paceOpen={paceOpen} proposedBuyer={cast.name} disabled={disabled} onBook={onBookCapacity} />}
+      {!choose && !plan.rescue && fix && (
         <p className="risk risk-fix">
           {fix === 'overtime'
             ? `Fits with overtime (${credits(capacityCost(state, 'overtime').total)} at opening, in The studio).`
@@ -212,16 +253,17 @@ export const Ticket = memo(function Ticket({ state, plan, calendar, request, for
           {risk?.chip ?? 'A forecast failure remains.'} Click again to take them anyway; Undo works until you open.
         </p>
       )}
+      {redoId && <RedoChanges id={redoId} state={state} buyer={cast.name} changes={changes} />}
       <Coach step={1} manual={!buying && !isCounter} />
       <div className="ticket-actions">
-        {choose && <button type="button" className="btn btn-take" disabled={disabled || !choose.some(m => m.id === maker && m.fits)} onClick={() => maker && take(false, maker)}>{maker ? `Take with ${choose.find(m => m.id === maker)?.name}` : 'Choose a maker'}</button>}
+        {choose && <button type="button" className="btn btn-take" aria-describedby={redoId} disabled={disabled || !choose.some(m => m.id === maker && m.fits)} onClick={() => maker && take(false, maker)}>{maker ? `Take with ${choose.find(m => m.id === maker)?.name}` : 'Choose a maker'}</button>}
         {(buying || isCounter) && !choose && (
           <button
             type="button"
             className={`btn btn-take${risky ? ' btn-take-risky' : ''}`}
             onClick={() => (risky && !confirming ? setConfirming(true) : take(isCounter))}
             disabled={disabled}
-            aria-describedby={confirming ? `confirm-${request.id}` : undefined}
+            aria-describedby={confirming ? `confirm-${request.id}` : redoId}
           >
             {(() => {
               const take = ask ? `Take at ${credits(ask.price)}` : 'Take it';
@@ -235,7 +277,7 @@ export const Ticket = memo(function Ticket({ state, plan, calendar, request, for
 
       </div>
       {open && buying && !choose && <details className="decision-plan"><summary>See the work plan</summary><DayPlan state={state} considering={request.id} calendar={calendar} /></details>}
-      {hasStudioRules(state.rulesVersion) && !request.offer && ['walkin', 'word', 'flyer', 'news'].includes(request.source) && isRegular(state, request.castId) && <StudioSlot state={state} request={request} design={proof?.design} intention={proof?.intention} disabled={disabled} onReserve={(id, startsInDays) => onReserve(id, startsInDays, proof?.design, proof?.intention)} />}
+      {!slotByReply && studioSlot}
       {!quickBrief && <BriefPreview request={request} offer={deal ?? undefined} config={state.config} rulesVersion={state.rulesVersion} />}
     </li>
   );

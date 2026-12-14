@@ -10,7 +10,8 @@ import { RULES } from '../../engine/rules';
 import { customerLook, staffLook } from './appearance';
 
 export type Point = [number, number, number];
-export type CameraView = 'studio' | 'window' | 'work';
+export type CameraView = 'studio' | 'window' | 'work' | 'street';
+export const STREET_DISPLAY: Point = [2.5, 0, 4.35];
 export const SURFACES: Record<string, Point> = {
   brief: [-2.55, 1.04, 1.15], tray: [-.8, .84, 1.55],
   make0: [-.45, 1.04, -.8], make1: [1.15, 1.04, -.8],
@@ -41,8 +42,10 @@ export function miniatureScene(frame: WorldFrame, state?: CompanyState, selected
   const held = new Set(frame.workers.filter(worker => worker.working && worker.jobId).map(worker => worker.jobId));
   const add = (ids: string[], surface: string) => {
     const waiting = ids.filter(id => !held.has(id) && id !== inspectedJobId);
-    const visible = new Set([...waiting.slice(0, 3), ...ids.filter(id => held.has(id) || id === inspectedJobId)]);
-    [...waiting, ...ids.filter(id => held.has(id) || id === inspectedJobId)].forEach(id => {
+    const working = ids.filter(id => held.has(id) && id !== inspectedJobId);
+    const selected = ids.filter(id => id === inspectedJobId);
+    const visible = new Set([...waiting.slice(0, 3), ...working, ...selected]);
+    [...waiting, ...working, ...selected].forEach(id => {
     const piece = active.find(p => p.jobId === id);
     const base = SURFACES[surface];
     const shown = visible.has(id);
@@ -79,7 +82,9 @@ export function miniatureScene(frame: WorldFrame, state?: CompanyState, selected
   const lessonLabel = learners.length ? `${learners.map(worker => worker.name).join(' and ')} · ${learners[0]!.mentoring === 'pattern' ? 'a studio pattern lesson' : learners[0]!.mentoring === 'proofing' ? 'a proofing lesson' : 'a template-making lesson'}` : undefined;
   const learning = preparing ? { label: `${preparing.name} · preparing a studio pattern`, source, otherLabel: lessonLabel } : lessonLabel ? { label: lessonLabel, source } : undefined;
   return {
-    description: describeFrame(frame), desks: aiWorkers(frame), outage: frame.outage, light: lightAt(Math.floor(frame.offset / 15) * 15), delivered, wall, surfaces, neighbours, preview, learning,
+    description: describeFrame(frame), desks: aiWorkers(frame), outage: frame.outage, light: lightAt(Math.floor(frame.offset / 15) * 15), delivered, wall,
+    streetPrint: delivered.findLast(piece => !piece.brief.project),
+    surfaces, neighbours, preview, learning,
     keepsakes: state?.config.continuation?.pieces.slice(-3) ?? [], kit: frame.kit, scenarioId: frame.scenarioId ?? state?.config.scenarioId,
     people: placeHumans(frame).filter(p => !p.gone).map(p => ({ ...p, look: staffLook(p.worker.name), at: stationPoint(p.worker.station, p.index) })),
     project,

@@ -1,6 +1,27 @@
 import { expect, test } from '@playwright/test';
 import { assertFrameBudget, axe, frameDeltas, shot, VIEWPORTS } from './design-pack-helpers';
 
+test('frame reports keep delayed entries separate and charge the whole overlapping frame', async ({ page }) => {
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'PerformanceObserver', { value: class {
+      static supportedEntryTypes = ['long-animation-frame'];
+      constructor(private notify: (list: { getEntries: () => object[] }) => void) {}
+      observe() {
+        const now = performance.now();
+        this.notify({ getEntries: () => [
+          { startTime: now - 1000, duration: 60 },
+          { startTime: now - 20, duration: 55 },
+        ] });
+      }
+      takeRecords() { return [{ startTime: performance.now(), duration: 65 }]; }
+      disconnect() {}
+    } });
+  });
+  const frames = await frameDeltas(page, async () => {}, 0);
+  expect(frames.earlierLongFrames).toEqual([60]);
+  expect(frames.longFrames).toEqual([55, 65]);
+});
+
 test('first-order street evidence is collected at each review viewport', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'viewport set per test');
 

@@ -4,6 +4,7 @@ import { miniatureStudyFrames } from './study-frames';
 import { CLOSING_PROMISE } from '../../engine/fixtures/closingPromise';
 import { applyCommand, createRun, replay } from '../../engine/sim';
 import { buildContinuation } from '../../engine/continuation';
+import { RULES } from '../../engine/rules';
 import type { Command, CompanyState } from '../../engine/types';
 import { frameAt } from '../timeline';
 import courtyard from '../game/fixtures/heartfelt-courtyard.json';
@@ -45,6 +46,26 @@ describe('miniature historical adapter', () => {
     expect(scene.surfaces.some(s => s.piece.brief.proof)).toBe(true);
     expect(scene.delivered.every(p => p.deliveredAt! <= production.frame.minute)).toBe(true);
   });
+  it('does not display the ordinary print before delivery or replace it with a private commission', () => {
+    const tape = courtyard.commands as Command[];
+    const { state } = replay(courtyard.config, tape, courtyard.rules);
+    const sceneAt = (minute: number) => {
+      let before = createRun(courtyard.config, courtyard.rules);
+      for (const command of tape) {
+        if (before.minute >= Math.floor(minute / RULES.minutesPerDay) * RULES.minutesPerDay) break;
+        before = applyCommand(before, command).state;
+      }
+      return miniatureScene(frameAt(before, state, minute), state);
+    };
+    const first = sceneAt(state.minute).delivered[0]!;
+    expect(sceneAt(first.deliveredAt! - 1).streetPrint).toBeUndefined();
+    expect(sceneAt(first.deliveredAt!).streetPrint?.jobId).toBe(first.jobId);
+    const keepsake = sceneAt(state.minute).delivered.find(piece => piece.brief.project?.approach === 'quiet-sendoff')!;
+    const atDelivery = sceneAt(keepsake.deliveredAt!);
+    expect(atDelivery.delivered.at(-1)?.jobId).toBe(keepsake.jobId);
+    expect(atDelivery.streetPrint?.jobId).toBe(sceneAt(keepsake.deliveredAt! - 1).streetPrint?.jobId);
+    expect(atDelivery.streetPrint).toBeDefined();
+  });
   it('keeps the exact booked design and frozen copy on its real work piece', () => {
     const current = frames[1]!;
     const surface = miniatureScene(current.frame, current.state).surfaces.find(s => s.piece.brief.proof)!;
@@ -60,6 +81,7 @@ describe('miniature historical adapter', () => {
     expect(scene.preview?.castId).toBe('clem');
     expect(scene.neighbours.map(p => p.n.requestId).every(id => morning.frame.neighbours.some(n => n.requestId === id))).toBe(true);
     expect(scene.delivered).toEqual([]);
+    expect(scene.streetPrint).toBeUndefined();
     expect(morning.state).toEqual(snapshot);
     expect(miniatureScene(morning.frame, morning.state, 'made-up').preview).toBeUndefined();
   });
@@ -93,6 +115,15 @@ describe('miniature historical adapter', () => {
     expect(surfaces[1]!.at[0] - surfaces[0]!.at[0]).toBeCloseTo(.22);
     expect(surfaces[2]!.at[0] - surfaces[1]!.at[0]).toBeCloseTo(.22);
     expect(surfaces.every(surface => surface.waiting)).toBe(true);
+    const working = {
+      ...frame,
+      folders: frame.folders.map((folder, index) => ({ ...folder, waiting: index >= 2 })),
+      workers: frame.workers.slice(0, 2).map((worker, index) => ({ ...worker, working: true, jobId: frame.folders[index]!.jobId })),
+    };
+    const selected = working.folders[0]!.jobId;
+    const inspected = miniatureScene(working, current.state, null, selected).surfaces;
+    expect(inspected.filter(surface => surface.visible)).toHaveLength(3);
+    expect(inspected.toSorted((a, b) => a.at[1] - b.at[1]).at(-1)?.key).toBe(selected);
   });
   it('keeps every native queued print inspectable and every actively held print visible', () => {
     for (const minute of [960, 4800, 4973]) {

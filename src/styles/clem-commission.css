@@ -41,6 +41,19 @@
   transform: translate(var(--tx), var(--ty)) scale(var(--s));
 }
 .clem-window__stage > img { display: block; width: 100%; height: auto; }
+/* The street photo fills 811 of the frame’s 986 units. Keep the sign
+   attached to the photo as it leaves the bottom of the camera. */
+.clem-window-sign {
+  position: absolute;
+  top: calc(100% - 1px);
+  left: 0;
+  width: 100%;
+  display: block;
+  color: #e9bf79;
+  background: linear-gradient(106deg, #0005, transparent 55%, #ecae5219 71%, #0003),
+    linear-gradient(#351e13, #21453a 9%, #15352e 56%, #10241f);
+}
+.clem-window[data-backdrop='pending'] .clem-window-sign { display: none; }
 .clem-window__stage[data-framing='read'] > img { filter: blur(1.5px); }
 .clem-window[data-world='true'] { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 .clem-window__stage .clem-window-print { position: absolute; top: 39.30%; left: 73.32%; width: 5.83%; padding: .3%; background: #dfcea7; transform: perspective(550px) rotateY(-9deg) rotateZ(2deg); box-shadow: 3px 4px 8px #17110ebf; }
@@ -99,7 +112,7 @@
 .clem-directions small { display: block; color: var(--clem-muted); line-height: 1.3; }
 .clem-directions input { margin: 0; accent-color: var(--clem-gold); }
 .clem-ink > div, .clem-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
-.clem-panel button, .clem-close-look summary {
+:is(.clem-panel, .first-order-morning-result) button, .clem-close-look summary {
   min-height: 44px;
   padding: .4rem .6rem;
   border-radius: 4px;
@@ -113,9 +126,9 @@
 .clem-ink button { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; }
 .clem-ink button[aria-pressed='true'] { border-color: var(--clem-gold); background: #314238; }
 .clem-ink button span { display: inline-block; width: .8rem; height: 1rem; border: 1px solid #c9ba97; border-radius: 2px; background: linear-gradient(115deg, var(--paper) 49%, var(--ink) 50%); }
-.clem-panel .clem-primary { padding-inline: 1.05rem; color: #1d211e; background: var(--clem-gold); border-color: var(--clem-gold); font-weight: 700; }
-.clem-panel .clem-primary:hover { background: #ffe0a4; }
-.clem-panel .clem-quiet { justify-self: start; text-underline-offset: .2em; text-decoration: underline; }
+:is(.clem-panel, .first-order-morning-result) .clem-primary { padding-inline: 1.05rem; color: #1d211e; background: var(--clem-gold); border-color: var(--clem-gold); font-weight: 700; }
+:is(.clem-panel, .first-order-morning-result) .clem-primary:hover { background: #ffe0a4; }
+:is(.clem-panel, .first-order-morning-result) .clem-quiet { justify-self: start; text-underline-offset: .2em; text-decoration: underline; }
 .clem-headline { display: block; font-weight: 700; }
 .clem-headline small { margin-left: .3rem; color: var(--clem-muted); font-weight: 400; }
 .clem-headline input { display: block; width: 100%; min-height: 44px; margin-top: .34rem; padding: .45rem .6rem; background: #16231e; border: 1px solid #819381; border-radius: 4px; color: var(--clem-ink); font: inherit; font-size: max(1rem, 16px); }

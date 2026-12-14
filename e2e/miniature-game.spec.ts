@@ -5,6 +5,7 @@ import { applyCommand, createRun, replay } from '../src/engine/sim';
 import { buildContinuation } from '../src/engine/continuation';
 import type { Command, RunConfig } from '../src/engine/types';
 import { frameAt } from '../src/ui/timeline';
+import { miniatureScene } from '../src/ui/miniature/adapter';
 import { goPlace } from './workspace-helpers';
 
 test.use({ serviceWorkers: 'block' });
@@ -98,6 +99,14 @@ test('the illustrated preference persists and switching views preserves the comm
   await page.getByRole('button', { name: 'Continue Miniature studio', exact: true }).click();
   await goPlace(page, 'Work');
   await expect(page.locator('.work-place .lw-world')).toBeVisible();
+  const inspect = page.locator('.illustrated-workshop button[data-inspect-job]').first();
+  await inspect.press('Enter');
+  const inspection = page.getByRole('region', { name: 'Current work inspection', exact: true });
+  await expect(inspection).toBeFocused();
+  await expect(inspection.locator('.campaign-art')).toBeVisible();
+  await inspection.getByRole('button', { name: 'Close print', exact: true }).press('Enter');
+  await expect(inspect).toBeFocused();
+  await expect(page.locator('canvas[data-miniature-renderer]')).toHaveCount(0);
   await (await settings(page)).getByRole('radio', { name: 'Miniature room', exact: true }).check();
   await page.keyboard.press('Escape'); await ready(page);
   expect(await saved(page)).toEqual(commands);
@@ -185,6 +194,19 @@ test('inspecting pauses a real day and unchanged artwork stays bound through its
   const unchanged = history[0]!.filter(key => history.at(-1)!.includes(key));
   expect(unchanged.length).toBeGreaterThan(0);
   for (const frame of history) for (const key of unchanged) expect(frame).toContain(key);
+  const latest = miniatureScene(frameAt(result.state, result.state, result.state.minute), result.state).streetPrint!;
+  const street = room(page).getByRole('button', { name: 'On the street', exact: true });
+  await page.setViewportSize({ width: 320, height: 580 });
+  await street.press('Enter');
+  await expect(street).toHaveAttribute('aria-pressed', 'true');
+  await expect(room(page).locator('[data-street-print]')).toHaveAttribute('data-street-print', latest.jobId);
+  await expect(room(page)).toHaveAttribute('data-fallback', 'false');
+  await expect.poll(async () => JSON.parse(await room(page).getAttribute('data-print-textures') ?? '[]')).toContain(latest.jobId);
+  expect(await room(page).getByRole('navigation', { name: 'Studio camera' }).evaluate(nav =>
+    [...nav.querySelectorAll('button')].every(button => {
+      const rect = button.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth;
+    }))).toBe(true);
   const actual = await saved(page);
   expect(actual).toEqual([...commands, { type: 'runDay', calls: true }]);
   expect(replay(tape.config, actual, tape.rules).errors).toEqual([]);

@@ -89,6 +89,8 @@ for (const viewport of ['iphone', 'duo-outer', 'ipad', 'desktop'] as const) {
     await axe(page, '.first-order');
     await expect(world).toHaveAttribute('data-world-phase', 'leaving');
     await expect(page.getByRole('status')).toHaveText(loss);
+    await expect(page.locator('.clem-panel').getByText(loss, { exact: true })).toBeVisible();
+    await expect(page.getByText(/other buyers are waiting/)).toBeHidden();
     await expect(world.locator('.first-order-world__tag')).toHaveText(['Finn', 'Sam', 'Yara']);
     await page.waitForTimeout(740);
     await shot(page, 'LW-006', `LW-006-${viewport}-street-leaving`);

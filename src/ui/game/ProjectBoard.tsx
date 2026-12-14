@@ -17,8 +17,10 @@ import { useClock, type Playback } from './clock';
 import { promiseLabel } from './promiseLabel';
 import { nightContributions } from './nightContributions';
 import { DesignedArtwork, ProofDesk } from '../creative';
+import { DesignedPrint } from '../creative/DesignedArtwork';
 import { CommissionConversation } from '../creative/CommissionConversation';
 import { commissionInspiration, intentionFor } from './creativeRecognition';
+import type { ProjectSelection } from './workingDrafts';
 
 function ProductionFacts({ facts }: { facts: ReturnType<typeof commissionQuote> }) {
   if (!facts.work) return null;
@@ -30,8 +32,6 @@ export function ProjectNotice({ state, onOpen, sketch }: { state: CompanyState; 
   const ready = PROJECT_IDS.filter(id => projectFor(state, id).approaches.some(approach => projectBlocked(state, id, approach, approachFor(state, approach).requiresSource ? lendingSources(state, id, approach)[0]?.id : undefined) === null)).length;
   return <button type="button" className="project-notice" onClick={onOpen}><strong>{sketch ?? `${calendar.name}, ${dayLabel(calendar.day)}`}</strong><span>{sketch ? 'Return to your sketch' : ready ? `${ready} commission${ready === 1 ? '' : 's'} ready to book` : 'See invitations and future requirements'}</span></button>;
 }
-
-export interface ProjectSelection { id: ProjectId; approach: ProjectApproach | null; maker?: string; design?: DesignSpec; sourceId?: string; reviewing?: boolean }
 
 export function ProjectBoard({ selection, onSelection, state, disabled, onAccept, onReturn, customer, onUndo, canUndo }: { selection: ProjectSelection; onSelection: (selection: ProjectSelection) => void; state: CompanyState; disabled: boolean; onAccept: (id: ProjectId, approach: ProjectApproach, maker?: string, design?: DesignSpec, sourceId?: string) => void; onReturn: () => void; customer?: string; onUndo: () => void; canUndo: boolean }) {
   const { id: selected, approach, maker, sourceId } = selection;
@@ -119,23 +119,30 @@ export function ProjectBoard({ selection, onSelection, state, disabled, onAccept
   const compare = () => { flushSync(() => onSelection({ id: selected, approach: null })); setConfirming(false); nameHeading.current?.focus(); };
   return <section className={`project-board${composing ? ' project-board--editing' : ''}`} aria-labelledby={composing ? 'project-quote-h' : 'project-board-h'}>
     {!composing && <>
-    <header className="project-board-head"><div><p className="small">Commission board</p><h2 id="project-board-h" ref={heading} tabIndex={-1}>{calendar.name}, {dayLabel(calendar.day)}</h2></div><button type="button" className="btn" onClick={onReturn}>Return to {customer ?? 'customers'}</button></header>
+    <header className="project-board-head"><div><p className="small">Commission board</p><h2 id="project-board-h" ref={heading} tabIndex={-1} data-screen-heading>{calendar.name}, {dayLabel(calendar.day)}</h2></div><button type="button" className="btn" onClick={onReturn}>Return to {customer ?? 'customers'}</button></header>
     <p className="project-calendar">Choose the gathering on Days {calendar.opens + 1}–{calendar.closes + 1}. Production starts {dayLabel(calendar.release)}; every promised piece is due {dayLabel(calendar.day)}.</p>
     {pressOptions.length > 0 && <section className="project-press-choice" aria-label="Choose the shared press booking">
       <h3>One press booking for Clem or Mara</h3>
-      <p>There’s time for one long print run this season. Here’s what each neighbour could do with it.</p>
+      <p>Book one long print run. Each sample shows what you could make.</p>
       <div className="project-approaches" role="group" aria-label="Shared press options">
-        {pressOptions.map(({ id, approach: example, closes, blocked, quote }) => (
-          <button key={id} type="button" className="project-approach" onClick={() => choose(id)}>
-            <strong>{example.artifact}</strong>
-            <span>{example.benefit}</span>
-            <span className="small">{quote
-              ? `${credits(quote.offer.price)} advance · ${credits(quote.project.materials)} materials · ${quote.offer.launches} ${quote.offer.launches === 1 ? 'print' : 'prints'} · ${blocked ? `book by ${dayLabel(closes)}` : `due ${dayLabel(quote.jobs.at(-1)!.dueAt / RULES.minutesPerDay - 1)}`}`
-              : 'There isn’t time to finish this commission.'}</span>
+        {pressOptions.map(({ id, approach: example, closes, blocked, quote }) => {
+          const sample = quote?.project.proof;
+          return <button key={id} type="button" className="project-approach project-press-option" onClick={() => choose(id)}>
+            <span className="project-press-header">
+              {sample && <span className="project-press-proof" aria-hidden="true"><DesignedPrint piece={sample.design.pieces[0]!} copy={sample.pieces[0]!.copy} compact /></span>}
+              <span className="project-press-terms">
+                <strong>{example.artifact}</strong>
+                {quote ? <>
+                  <span>{quote.offer.launches} {quote.offer.launches === 1 ? 'print' : 'prints'} · {blocked ? `book by ${dayLabel(closes)}` : `due ${dayLabel(quote.jobs.at(-1)!.dueAt / RULES.minutesPerDay - 1)}`}</span>
+                  <span>{credits(quote.offer.price)} advance · {credits(quote.project.materials)} materials</span>
+                </> : <span>There isn’t time to finish this commission.</span>}
+              </span>
+            </span>
+            <span className="project-press-benefit">{example.benefit}</span>
             {blocked && <span className="small">{blocked}</span>}
             <span className="project-review">See {id === 'clem-ten' ? 'Clem' : 'Mara'}’s approaches</span>
-          </button>
-        ))}
+          </button>;
+        })}
       </div>
     </section>}
     <details className="project-roster" open={wide || (!approach && !booked)}><summary>Choose a commission ({records.length} booked)</summary><ul>{PROJECT_IDS.map(id => { const def = projectFor(state, id); const record = records.find(item => item.id === id); return <li key={id}><button type="button" className="project-row" aria-current={id === selected ? 'true' : undefined} onClick={() => choose(id)}><strong>{id === 'lantern-night' ? calendar.name : castName(def.castId)}</strong><span>{id === 'lantern-night' ? calendar.name : def.name}</span><span className="small">{record ? `${record.delivered}/${record.promised} delivered · ${record.status}` : projectBlocked(state, id, def.approaches[0]!) ?? 'Ready to book'}</span></button></li>; })}</ul></details>
@@ -146,8 +153,8 @@ export function ProjectBoard({ selection, onSelection, state, disabled, onAccept
       {composing ? <><header className="project-desk-head"><h2 id="project-quote-h" ref={quoteHeading} tabIndex={-1}>{brief!.title}</h2><button type="button" className="btn btn-small" onClick={onReturn}>Back to the window</button></header><div className="project-desk-context"><button type="button" className="btn btn-small" onClick={compare}>Compare approaches</button><details><summary>Brief with {castName(definition.castId)}</summary>{context}<p>{approachFor(state, approach).detail}</p></details></div></> : <><button type="button" className="btn btn-small" onClick={compare}>Compare approaches</button><h3 id="project-quote-h" ref={quoteHeading} tabIndex={-1}>{approachFor(state, approach).name}</h3><p>{approachFor(state, approach).detail}</p></>}
       {sharedPress && !pressBooked && <p className="project-prerequisite">Booking this proof gives {pressNeighbour} the shared press slot. {otherHasLeft ? `${otherNeighbour} is no longer commissioning work from the studio.` : `${otherNeighbour}’s commission cannot be booked this season.`}</p>}
       {approachFor(state, approach).requiresSource && <fieldset className="project-lending" disabled={disabled}><legend>Lend a retained piece</legend><label>Retained piece for the archive<select value={sourceId ?? ''} onChange={event => { onSelection({ ...selection, sourceId: event.target.value || undefined, reviewing: false }); setConfirming(false); }}><option value="">Choose a retained piece</option>{sources.map(source => <option key={source.id} value={source.id}>{source.title} · Season {source.sourceSeason}</option>)}</select></label>{source && <><DesignedArtwork piece={source.design} copy={source.copy} label={source.title} /><p>The archive borrows this exact print. Make its new caption and invitation below.</p></>}</fieldset>}
-      {bookingBlocked && <p className={`project-sketch-notice${authored ? ' project-draft-note' : ''}`}><strong>{bookingBlocked}</strong>{authored ? 'Unbooked sketches are lost if you leave the season, reload or compare approaches.' : 'You can work on a sketch while you wait. No booking has been made.'}</p>}
-      {authored && !bookingBlocked && <p className="small project-draft-note">Booking adds the proof to your season. Leaving the season, reloading or comparing approaches discards an unbooked sketch.</p>}
+      {bookingBlocked && <p className={`project-sketch-notice${authored ? ' project-draft-note' : ''}`}><strong>{bookingBlocked}</strong>{authored ? 'A saved season keeps this sketch in this browser. Comparing approaches starts a new sketch.' : 'You can work on a sketch while you wait. No booking has been made.'}</p>}
+      {authored && !bookingBlocked && <p className="small project-draft-note">Booking adds the proof to your season. A saved season keeps this sketch in this browser until you compare approaches or the invitation closes.</p>}
       </div>
       {authored && brief && design && <ProofDesk focused key={`${selected}:${approach}`} brief={brief} design={design} patterns={patterns} disabled={disabled} onChange={next => { onSelection({ ...selection, design: next, reviewing: false }); setConfirming(false); }} onReview={reviewProof} />}
       {authored && reviewing && <h3 ref={productionHeading} tabIndex={-1}>Approve the proof and the promise</h3>}
@@ -162,7 +169,8 @@ export function ProjectBoard({ selection, onSelection, state, disabled, onAccept
         <p className={`risk risk-${quote.risk!.tone === 'ok' ? 'ok' : 'warn'}`}>{quote.risk!.chip} {quote.risk!.detail}</p><p className="small">Forecast excludes redos, later orders and studio changes.</p>
         <p className="project-benefit">On completion: {approachFor(state, approach).benefit}</p>
         {confirming && <p ref={bookingWarning} tabIndex={-1} className="risk risk-bad" role="status">The forecast failure remains. This acceptance is a promise even if the plan misses it.</p>}
-        <button type="button" className="btn btn-primary" disabled={disabled} onClick={book}>{!fits(quote.estimate!) ? confirming ? 'Yes, book this commission anyway' : 'Book despite the forecast' : authored ? 'Approve proof & book' : 'Book this commission'}</button>
+        <button type="button" className="btn btn-primary" disabled={disabled} data-clear-dock
+          onClick={book}>{!fits(quote.estimate!) ? confirming ? 'Yes, book this commission anyway' : 'Book despite the forecast' : authored ? 'Approve proof & book' : 'Book this commission'}</button>
         {!authored && <BriefPreview request={quote.quote.request} offer={quote.quote.offer} config={state.config} />}
       </>}
     </form>}

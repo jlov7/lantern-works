@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import recorded from '../../test-fixtures/replays/handmade-run.json';
 import { createRun, replay } from '../engine/sim';
+import { SPARE_CHAIR_CONFIG, SPARE_CHAIR_POSTER, SPARE_CHAIR_VISIT } from '../engine/spareChair';
 import type { Command } from '../engine/types';
 import { branchFrom } from './useRun';
 
@@ -8,6 +9,18 @@ const commands = recorded.commands as Command[];
 const original = replay(recorded.config, commands, recorded.rules);
 
 describe('branching from a morning', () => {
+  it('returns a Day 3 studio rewind to the studio without claiming another visit to Bea', () => {
+    const { state, errors } = replay(SPARE_CHAIR_CONFIG, [
+      { type: 'accept', requestId: SPARE_CHAIR_POSTER }, { type: 'runDay' },
+      { type: 'accept', requestId: SPARE_CHAIR_VISIT }, { type: 'runDay' },
+    ]);
+    expect(errors).toEqual([]);
+    const branch = branchFrom(state, { id: 'original', label: 'The spare chair' }, 2);
+    expect(branch.state.commands).toEqual(state.commands);
+    expect(branch.meta.fullStudio).toBe(true);
+    expect(branch.meta.foyerAttempt).toBeUndefined();
+  });
+
   it('starts Day 1 before its original sales and maker choices', () => {
     expect(original.errors).toEqual([]);
     const branch = branchFrom(original.state, recorded, 0);

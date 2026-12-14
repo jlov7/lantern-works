@@ -44,8 +44,20 @@ for (const locked of [false, true]) test(`the ${locked ? 'future' : 'open'} draw
   await expect(desk.locator('.designed-artwork__illustrations > g')).toHaveCount(2);
   await page.screenshot({ path: info.outputPath('drawing-table-illustrations.png') });
   await desk.getByRole('region', { name: 'Illustrations tools', exact: true }).focus();
+  const tools = desk.locator('.proof-desk__tools');
   await page.keyboard.press('End');
-  await expect.poll(() => desk.locator('.proof-desk__tools').evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(1);
+  await expect.poll(() => tools.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(1);
+  if (await tools.evaluate(el => el.scrollHeight - el.clientHeight > 1)) {
+    // Repeat at both boundaries. Scrolling the page would hide the proof behind the header.
+    for (const key of ['End', 'Home', 'Home', 'End']) {
+      await page.keyboard.press(key);
+      await expect.poll(() => tools.evaluate((el, bottom) => Math.abs(bottom
+        ? el.scrollHeight - el.clientHeight - el.scrollTop : el.scrollTop), key === 'End')).toBeLessThanOrEqual(1);
+      const { print, tools: tray, bounds } = await geometry();
+      expect(print[0]!).toBeGreaterThanOrEqual(bounds[0]!);
+      expect(Math.max(print[1]!, tray[1]!)).toBeLessThanOrEqual(bounds[1]!);
+    }
+  }
   await desk.getByRole('tab', { name: 'Page', exact: true }).click();
   await expect.poll(() => desk.locator('.proof-desk__tools').evaluate(el => el.scrollTop)).toBe(0);
   await expect.poll(fits).toBe(true);

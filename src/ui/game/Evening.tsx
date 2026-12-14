@@ -1,11 +1,11 @@
 // The evening card: one sentence, three numbers, the race with the ghost studios, and at most two notes you can act on.
-import { memo, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { memo, useMemo, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { RULES } from '../../engine/rules';
 import { medalParFor, servedByDay, summarize } from '../../engine/selectors';
-import { credits, dayLabel, pct, signed } from '../format';
+import { castName, credits, dayLabel, pct, signed } from '../format';
 import { type Playback } from './clock';
 import { LogList } from './DayLog';
-import { dayUtil, eveningFacts, goalMoved, insightsFor, overtaken, paceLine, prepFor, regularLoss, type InsightAction } from './eveningFacts';
+import { dayUtil, eveningFacts, noteOf, goalMoved, insightsFor, overtaken, paceLine, prepFor, regularLoss, type InsightAction } from './eveningFacts';
 import type { Command, CompanyState, ProjectId } from '../../engine/types';
 import type { Opens } from './firstSeason';
 import { logLines } from './log';
@@ -14,7 +14,19 @@ import { GHOSTS } from '../../engine/policies';
 import { GHOST_IDS, type GhostId, type GhostResult } from '../screens/ghosts';
 import { eveningCommissionAftermath, eveningCommissionPayoffs } from './commissionPayoff';
 import { CommissionPayoff } from '../portfolio/CommissionPayoff';
+import { PrintKeepsake } from '../portfolio/PrintKeepsake';
+import { printKeepsake } from './printKeepsake';
+import { CampaignArtwork } from '../portfolio/Artwork';
+import { artifactLabel, portfolioAt } from './portfolio';
 import { fillFraction } from './fill';
+import { hasAuthorshipRules } from '../../engine/versions';
+import { closingDispatch } from './closingDispatch';
+import { ClosingWindow } from './ClosingWindow';
+import { PromiseComparison } from './PromiseComparison';
+import { GatheringComparison } from './GatheringComparison';
+import { nightCalendar } from '../../engine/projects';
+import { PromiseRevisit } from './PromiseRevisit';
+import type { RunInitial, RunMeta } from '../useRun';
 
 const DAY = RULES.minutesPerDay;
 
@@ -31,6 +43,7 @@ interface Props {
   /** The ghost studios on this street, or null while they are still being worked out. */
   ghosts: Record<GhostId, GhostResult> | null;
   reducedMotion: boolean;
+  christmas?: boolean;
   onAction: (a: InsightAction) => void;
   onHourByHour: () => void;
   onInvitation?: (id: ProjectId) => void;
@@ -42,12 +55,58 @@ interface Props {
   opens: Opens;
   /** More for the folded day in full, from the morning below (the season's running tally). */
   extra?: ReactNode;
+  meta: RunMeta;
+  onRevisit?: (run: RunInitial) => void;
 }
 
-export const Evening = memo(function Evening({ play, live, ghosts, reducedMotion, onAction, onHourByHour, onInvitation, canHire, onPrep, opens, extra }: Props): JSX.Element {
+export const Evening = memo(function Evening({ play, live, ghosts, reducedMotion, christmas, onAction, onHourByHour, onInvitation, canHire, onPrep, opens, extra, meta, onRevisit }: Props): JSX.Element {
   const { before, after } = play;
   const f = eveningFacts(play);
-  const payoffs = eveningCommissionPayoffs(after, f.day, Math.min(after.minute, (f.day + 1) * DAY));
+  const day = f.day;
+  const payoffs = useMemo(() => eveningCommissionPayoffs(after, day, Math.min(after.minute, (day + 1) * DAY)), [after, day]);
+  const hasPayoffs = payoffs.length > 0;
+  const { dispatches, prints, deadline, visit } = useMemo(() => {
+    const closing = hasAuthorshipRules(after.rulesVersion) ? closingDispatch(after, day) : [];
+    const minute = Math.min(after.minute, (day + 1) * DAY);
+    const portfolio = portfolioAt(after, minute);
+    const pair = printKeepsake(after, portfolio, minute);
+    const visit = pair?.second.day === day ? pair : null;
+    const delivered = portfolio.filter(piece => piece.day === day && piece !== visit?.second);
+    if (!payoffs.length) {
+      return { visit, dispatches: closing, prints: delivered.slice(-3).filter(piece => !closing.some(dispatch => dispatch.piece.jobId === piece.jobId)) };
+    }
+    // The commission remains the focal scene. Keep a separate same-day promise and the other ordinary prints available.
+    const pictured = new Set(payoffs.flatMap(payoff => payoff.pieces.map(piece => piece.jobId)));
+    const ordinary = delivered.filter(piece => !piece.brief.project && !pictured.has(piece.jobId)
+      && !closing.some(dispatch => dispatch.outcome === 'repaired' && dispatch.piece.jobId === piece.jobId));
+    const dueToday = new Set(after.jobs.filter(job => job.dueAt === (day + 1) * DAY).map(job => job.id));
+    const deadline = ordinary.findLast(piece => dueToday.has(piece.jobId));
+    const others = ordinary.filter(piece => piece.jobId !== deadline?.jobId).slice(deadline ? -2 : -3);
+    return {
+      visit,
+      dispatches: closing.filter(({ piece, outcome }) => piece.deliveredAt === null || outcome === 'repaired'),
+      deadline,
+      prints: deadline ? [deadline, ...others] : others,
+    };
+  }, [after, day, payoffs]);
+  const missed = dispatches.find(dispatch => dispatch.outcome === 'missed' || dispatch.outcome === 'refunded_horizon');
+  const repaired = christmas && after.relationshipMemory?.find(memory => memory.kind === 'amends-kept' && memory.day === day
+    && !dispatches.some(dispatch => dispatch.outcome === 'repaired' && dispatch.piece.castId === memory.castId));
+  const firstPrint = christmas && dispatches.find(dispatch => dispatch.outcome === 'first')?.piece;
+  const comparedPromise = meta.branchPromise?.day === f.day ? meta.branchPromise : undefined;
+  const printsInDetail = (visit || hasPayoffs || dispatches.length > 0) && prints.length > 0;
+  const printRail = prints.length > 0 && (
+    <ul className="evening-prints" aria-label={printsInDetail ? 'Other prints delivered today' : 'Latest prints delivered today'} role="list">
+      {prints.map(piece => (
+        <li key={piece.jobId} data-delivered-print={piece.jobId}>
+          <figure>
+            <CampaignArtwork brief={piece.brief} launch={piece.launch} launches={piece.launches} miniature />
+            <figcaption>{artifactLabel(piece.brief, piece.launch)}</figcaption>
+          </figure>
+        </li>
+      ))}
+    </ul>
+  );
   const aftermath = eveningCommissionAftermath(after, f.day);
   const you = servedByDay(after)[f.day] ?? 0;
   const util = dayUtil(before, after);
@@ -129,20 +188,37 @@ export const Evening = memo(function Evening({ play, live, ghosts, reducedMotion
       </div>
     </dl>
   );
-  const lead = lost ?? moment ?? f.note;
+  const note = visit ? noteOf(after, day, visit.second.jobId) : f.note;
+  const lead = lost ?? moment ?? note;
 
   return (
     <section className="evening" aria-labelledby="evening-h">
-      <h2 id="evening-h" tabIndex={-1}>
-        {dayLabel(f.day)}, evening{after.finished ? ', season over' : ''}
-      </h2>
-      {payoffs.map(payoff => <CommissionPayoff key={payoff.id} payoff={payoff} onInvitation={onInvitation} />)}
-      <p className="evening-sentence">{f.sentence}</p>
+      <header className="evening-opening" data-prints={!printsInDetail && prints.length || undefined}>
+        <div>
+          <h2 id="evening-h" tabIndex={-1}>
+            {dayLabel(f.day)}, evening{after.finished ? ', season over' : ''}
+          </h2>
+          {visit?.place === 'school' && <PrintKeepsake visit={visit} />}
+          {payoffs.map(payoff => (
+            <CommissionPayoff key={payoff.id} payoff={payoff} onInvitation={onInvitation}>
+              {visit?.place === 'jazz' && visit.second.contractId === payoff.id && <PrintKeepsake visit={visit} />}
+            </CommissionPayoff>
+          ))}
+          {deadline && <p className="small">Also delivered on time today: {artifactLabel(deadline.brief, deadline.launch)}.</p>}
+          {dispatches.length > 0 && <ClosingWindow dispatches={dispatches} />}
+          {comparedPromise && meta.parentId && <PromiseComparison state={after} target={comparedPromise} parentId={meta.parentId} />}
+          {meta.branchCommission?.projectId === 'lantern-night' && meta.parentId && day === nightCalendar(after).day && <GatheringComparison state={after} parentId={meta.parentId} commandCount={meta.branchCommission.commandCount} />}
+          {missed && onRevisit && !comparedPromise && <PromiseRevisit key={missed.piece.jobId} state={after} piece={missed.piece} day={f.day} meta={meta} onRevisit={onRevisit} />}
+          {repaired ? <p className="christmas-story">You finished {castName(repaired.castId)}’s repair. As you close for the night, there’s something of theirs in the light again.</p> : firstPrint && <p className="christmas-story">You leave {castName(firstPrint.castId)}’s print facing the street so people can see it by the Christmas lights.</p>}
+          <p className="evening-sentence">{f.sentence}</p>
+        </div>
+        {!printsInDetail && printRail}
+      </header>
       {aftermath && <div className="evening-aftermath"><p className="evening-note">{aftermath}</p><p className="small">A composition you made can become a pattern for another season. You choose which work to keep.</p><button type="button" className="btn btn-small btn-paper" onClick={() => onAction('patterns')}>Visit the pattern shelf</button></div>}
       {!brief && <p className="evening-chatter">{f.chatter}</p>}
       {brief ? lead && <p className={!lost && moment ? 'evening-first' : 'evening-note'}>{lead}</p> : moment && <p className="evening-first">{moment}</p>}
       {!brief && lost && <p className="evening-note">{lost}</p>}
-      {!brief && f.note && <p className="evening-note">{f.note}</p>}
+      {!brief && note && <p className="evening-note">{note}</p>}
       {/* Paid capacity that sat idle, the evening it happens: the panel found players paying for a desk at 10%. */}
       {util.ai !== null && util.ai < 0.5 && today('ai') < 0 && (
         <p className="small idle-line">
@@ -151,6 +227,7 @@ export const Evening = memo(function Evening({ play, live, ghosts, reducedMotion
       )}
       {!brief && goal && <p className="evening-note evening-goal">{goal}</p>}
       {stats}
+      {after.unearned > 0 && <p className="small cash-why">Customers have paid {credits(after.unearned)} for work you still owe.</p>}
       {after.finished && extras}
       {notes.map((n) => (
         <div key={n.text} className="insight">
@@ -189,13 +266,14 @@ export const Evening = memo(function Evening({ play, live, ghosts, reducedMotion
       )}
       <Coach step={3} manual />
       <details className="evening-more">
-        <summary>{after.finished ? 'The day in full' : 'The day in full: the money, the street race, the log'}</summary>
+        <summary>{printsInDetail ? 'The day in full, including other prints' : after.finished ? 'The day in full' : 'The day in full: the money, the street race, the log'}</summary>
+        {printsInDetail && printRail}
         {brief && (
           <>
             {par && f.day > 0 && <p className="small medal-pace">{paceLine(you, f.day, par)}</p>}
             <p className="evening-chatter">{f.chatter}</p>
             {lost && moment && <p className="evening-first">{moment}</p>}
-            {(moment || lost) && f.note && <p className="evening-note">{f.note}</p>}
+            {(moment || lost) && note && <p className="evening-note">{note}</p>}
             {goal && <p className="evening-note evening-goal">{goal}</p>}
             {extras}
           </>

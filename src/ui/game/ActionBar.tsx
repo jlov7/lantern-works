@@ -14,6 +14,7 @@ interface Props {
   place: 'window' | 'work' | 'studio';
   onPlace: (place: 'window' | 'work' | 'studio') => void;
   onReview: () => void;
+  onReviewReplies?: () => void;
   day: number;
   finished: boolean;
   play: Playback | null;
@@ -64,29 +65,50 @@ function Playing({ play }: { play: Playback }): JSX.Element {
   );
 }
 
-export const ActionBar = memo(function ActionBar({ place, onPlace, onReview, day, finished, play, canUndo, onUndo, onOpen, onNext, outlook, newsWaiting, haggling, planning = false, proofDecision }: Props): JSX.Element | null {
+export const ActionBar = memo(function ActionBar({ place, onPlace, onReview, onReviewReplies, day, finished, play, canUndo, onUndo, onOpen, onNext, outlook, newsWaiting, haggling, planning = false, proofDecision }: Props): JSX.Element | null {
   const done = useClock(play?.clock ?? null, (c) => c.done);
   const next = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const evening = play !== null && done;
+  const hasPlaces = !proofDecision;
   // The page keeps room for the bar at its real height, so the last cards can always scroll clear of it.
   useEffect(() => {
     const el = bar.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
+    const places = el.querySelector<HTMLElement>('.place-nav');
     const measure = () => {
       const height = Math.ceil(el.getBoundingClientRect().height);
-      const flowing = window.innerHeight <= 580 || height > window.innerHeight / 3;
+      const shortMorning = !evening && window.innerHeight <= 580;
+      const flowing = shortMorning || height > window.innerHeight / 3;
       if (el.dataset.flowing !== String(flowing)) el.dataset.flowing = String(flowing);
-      const inset = `${flowing ? 0 : height}px`;
+      const fixedHeight = shortMorning && places ? Math.ceil(places.getBoundingClientRect().height) : 0;
+      const inset = flowing ? fixedHeight : height;
       const style = document.documentElement.style;
-      if (style.getPropertyValue('--actionbar-h') !== inset) style.setProperty('--actionbar-h', inset);
+      if (style.getPropertyValue('--actionbar-h') !== `${inset}px`) style.setProperty('--actionbar-h', `${inset}px`);
+      const action = document.activeElement;
+      if (!action?.matches('[data-clear-dock]')) return;
+      const { top, bottom } = action.getBoundingClientRect();
+      if (top < 0 || bottom > window.innerHeight - inset) {
+        action.scrollIntoView({ block: 'center', behavior: 'instant' });
+      }
+    };
+    // Focus can arrive before ResizeObserver reserves space for a larger dock.
+    const onFocus = (event: FocusEvent) => {
+      if (event.target instanceof Element && event.target.matches('[data-clear-dock]')) measure();
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
+    if (places) observer.observe(places);
     window.addEventListener('resize', measure);
-    return () => { observer.disconnect(); window.removeEventListener('resize', measure); document.documentElement.style.removeProperty('--actionbar-h'); };
-  }, []);
+    document.addEventListener('focusin', onFocus);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+      document.removeEventListener('focusin', onFocus);
+      document.documentElement.style.removeProperty('--actionbar-h');
+    };
+  }, [evening, hasPlaces]);
   // The evening's way on gets focus, so keyboard and screen-reader players land on it.
   useEffect(() => {
     if (evening) next.current?.focus({ preventScroll: true });
@@ -98,7 +120,7 @@ export const ActionBar = memo(function ActionBar({ place, onPlace, onReview, day
 
   if (finished && !play) return null;
   return (
-    <div ref={bar} className="actionbar workspace-dock" role="region" aria-label="Day controls">
+    <div ref={bar} className="actionbar workspace-dock" data-evening={evening || undefined} role="region" aria-label="Day controls">
       <Coach step={2} className="coach-up" />
       {!play && !proofDecision && newsWaiting && <p className="small outlook news-waiting" id="news-waiting">Answer the street news first.</p>}
       {!play && !proofDecision && !newsWaiting && haggling > 0 && (
@@ -121,6 +143,7 @@ export const ActionBar = memo(function ActionBar({ place, onPlace, onReview, day
             </button>
             {proofDecision ? proofDecision.blocked ? <button type="button" className="btn btn-primary" onClick={proofDecision.onReturn}>Return to customers</button> : <button type="submit" form="project-proof-decision" className="btn btn-primary" disabled={planning || proofDecision.invalid}>{proofDecision.reviewing ? 'Book this proof' : 'Review proof & promise'}</button> : <>
             {(newsWaiting || reviewWaiting) && <button type="button" className="btn btn-primary btn-review" onClick={review}>{newsWaiting ? 'Answer street news' : 'Review waiting buyers'}</button>}
+            {!newsWaiting && onReviewReplies && <button type="button" className="btn btn-small btn-reply" disabled={planning} onClick={event => { event.currentTarget.focus(); onReviewReplies(); }}>Review replies</button>}
             <button type="button" className={`btn btn-open${newsWaiting || reviewWaiting ? '' : ' btn-primary'}`} onClick={onOpen} disabled={planning} aria-keyshortcuts="Space" aria-describedby={newsWaiting ? 'news-waiting' : [haggling ? 'haggle-waiting' : '', regulars.length ? 'regulars-waiting' : '', outlook ? 'outlook' : ''].filter(Boolean).join(' ') || undefined}>
               <span>Open <span className="open-words">the shop for </span>{dayLabel(day)}</span>
               {haggling > 0 && !newsWaiting && <span className="open-sub"><span className="vh">, </span>turning down {haggling === 1 ? '1 price offer' : `${haggling} price offers`}</span>}
@@ -130,7 +153,7 @@ export const ActionBar = memo(function ActionBar({ place, onPlace, onReview, day
           </>
         )}
       </div>
-      {!proofDecision && <nav className="place-nav" aria-label="Game places">{(['window', 'work', 'studio'] as const).map(destination => <button key={destination} type="button" className="btn" aria-current={place === destination ? 'page' : undefined} onClick={() => onPlace(destination)}>{destination === 'window' ? 'Window' : destination === 'work' ? 'Work' : 'Studio'}</button>)}</nav>}
+      {hasPlaces && <nav className="place-nav" aria-label="Game places">{(['window', 'work', 'studio'] as const).map(destination => <button key={destination} type="button" className="btn" aria-current={place === destination ? 'page' : undefined} onClick={() => onPlace(destination)}>{destination === 'window' ? 'Window' : destination === 'work' ? 'Work' : 'Studio'}</button>)}</nav>}
     </div>
   );
 });

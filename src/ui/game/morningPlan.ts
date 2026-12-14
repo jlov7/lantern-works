@@ -3,7 +3,7 @@ import { lostSoFarSteps, type lostSoFar } from '../../ai/debrief';
 import { RULES } from '../../engine/rules';
 import { counterFor, dayPlan, fits, fitsWithRedo, forecast, reactionTo, tonight, windowRequests, workFor, type Forecast } from '../../engine/selectors';
 import { applyCommand, holdsFirstOrderRequest, makerBusyWith, redoBpFor, redoBpToday, routedToAi, simulateDay, workingOn } from '../../engine/sim';
-import type { CompanyState, Request } from '../../engine/types';
+import type { CompanyState, Job, Request } from '../../engine/types';
 import { castName } from '../format';
 import type { MakerAvailability, MakerChoice } from './makers';
 import { regularsLeaving } from './orderIntake';
@@ -11,6 +11,7 @@ import type { PlannedWork } from './plannedWork';
 import { promiseLabel } from './promiseLabel';
 import { studioHintSteps, type StudioHint } from './studioHint';
 import { ordinaryDraftFor, type OrdinaryDraft } from './ordinaryComposition';
+import { promiseRescueSteps, type RescuePlan } from './promiseRescue';
 
 export type MorningDrafts = Readonly<Record<string, OrdinaryDraft>>;
 
@@ -30,7 +31,9 @@ export interface TicketPlan {
   work: PlannedWork | null;
   tight: boolean;
   fix: 'overtime' | 'temp' | null;
+  rescue: RescuePlan | null;
   makers: MakerChoice[] | null;
+  redoChanges: { jobId: string; maker?: string; onTime: boolean }[];
 }
 
 export interface MorningPlan {
@@ -46,6 +49,7 @@ export interface MorningPlan {
   calendar: { baseline: ReturnType<typeof dayPlan>; considering: string | null; preview: ReturnType<typeof dayPlan> };
   spare: number;
   exposed: { jobId: string; bp: number }[];
+  rescue: RescuePlan | null;
 }
 
 /** Exact command tape, configuration and rules, rather than revision alone. */
@@ -124,12 +128,17 @@ function* makerSteps(state: CompanyState, request: Request, draft?: OrdinaryDraf
   return choices;
 }
 
-function* ticketSteps(state: CompanyState, request: Request, estimate: Forecast | null, available: MakerAvailability[] | null, drafts: MorningDrafts): Generator<void, TicketPlan> {
+function* ticketSteps(state: CompanyState, request: Request, estimate: Forecast | null, baseline: Forecast, available: MakerAvailability[] | null, drafts: MorningDrafts): Generator<void, TicketPlan> {
   const draft = drafts[request.id];
   const counter = request.status === 'waiting' && counterFor(state, request) !== null;
   const risky = request.status === 'waiting' && estimate !== null && !fits(estimate);
+  const changesRisk = estimate && (estimate.newAtRisk.length || estimate.newAfterSeason.length ||
+    estimate.atRisk.some(id => !baseline.atRisk.includes(id)) ||
+    estimate.existingAfterSeason.some(id => !baseline.existingAfterSeason.includes(id)));
+  const rescue = changesRisk && estimate && !available?.some(maker => maker.fits)
+    ? yield* promiseRescueSteps(state, estimate, { request, counter, draft }) : null;
   let fix: TicketPlan['fix'] = null;
-  if (risky) for (const lever of ['overtime', 'temp'] as const) {
+  if (risky && !rescue) for (const lever of ['overtime', 'temp'] as const) {
     yield;
     const changed = applyCommand(state, { type: lever });
     if (!changed.error && fits(forecast(changed.state, request.id, { counter, ...draft }))) { fix = lever; break; }
@@ -149,7 +158,52 @@ function* ticketSteps(state: CompanyState, request: Request, estimate: Forecast 
       makers.push({ ...route, trait: RULES.makers[route.id]!.trait, firstTime: 100 - Math.round(redoBpFor(state, producer.kind, request.need, producer, production?.day) / 100), mins: route.fits ? planned!.first! : 0, others });
     }
   }
-  return { id: request.id, work, tight, fix, makers };
+  return { id: request.id, work, tight, fix, makers, rescue, redoChanges: [] };
+}
+
+// Ask about one existing piece at a time. A redo for a different piece
+// belongs in a different forecast, and hidden rolls never enter either one.
+function* redoOutcome(state: CompanyState, job: Job) {
+  const future = structuredClone(state);
+  for (const next of future.jobs) if (next.stage !== 'rework') next.reworkFlag = false;
+  while (!future.finished && future.minute < job.dueAt) {
+    yield;
+    simulateDay(future, { forecast: true, redo: [job.id] });
+  }
+  return future.jobs.find(next => next.id === job.id)?.status;
+}
+
+function* redoSteps(state: CompanyState, baseline: Forecast, ticket: TicketPlan | null, request: Request | undefined, estimate: Forecast | undefined, draft?: OrdinaryDraft) {
+  const exposed: MorningPlan['exposed'] = [];
+  if (state.finished) return exposed;
+  const jobs = state.jobs.filter(job => job.status === 'active' && job.dueAt <= (state.day + 2) * RULES.minutesPerDay &&
+    (job.stage === 'brief' || job.stage === 'produce'));
+  const routes: { maker?: string; state: CompanyState }[] = [];
+  if (jobs.length && ticket && request?.status === 'waiting' && estimate && fits(baseline)) {
+    const makers = ticket.makers?.filter(maker => maker.fits).map(maker => maker.id);
+    const choices = makers?.length ? makers : fits(estimate) ? [undefined] : [];
+    const counter = counterFor(state, request) !== null;
+    for (const maker of choices) {
+      yield;
+      const result = applyCommand(state, { type: 'accept', requestId: request.id, ...(counter && { counter: true as const }), ...(maker && { maker }), ...draft });
+      if (!result.error) routes.push({ maker, state: result.state });
+    }
+  }
+  for (const job of jobs) {
+    const before = yield* redoOutcome(state, job);
+    if (before === 'missed' && !baseline.atRisk.includes(job.id) && !baseline.existingAfterSeason.includes(job.id)) {
+      const method = job.method ?? (state.staffing.aiTier !== 'none' && routedToAi(state.staffing, job) ? 'ai' : 'human');
+      exposed.push({ jobId: job.id, bp: redoBpToday(state, method, job.need) });
+    }
+    if (!ticket || (before !== 'delivered' && before !== 'missed')) continue;
+    for (const route of routes) {
+      const after = yield* redoOutcome(route.state, job);
+      if (before !== after && (after === 'delivered' || after === 'missed')) {
+        ticket.redoChanges.push({ jobId: job.id, maker: route.maker, onTime: after === 'delivered' });
+      }
+    }
+  }
+  return exposed;
 }
 
 /** Each yield separates a forecast, production day or buyer. No storage or real commands are changed. */
@@ -187,6 +241,7 @@ export function* morningPlanSteps(state: CompanyState, selected: string | null, 
   const conflicts = buyers.filter(request => !fitting.includes(request) && !withMaker(request));
   yield;
   const baseline = forecast(state);
+  const rescue = yield* promiseRescueSteps(state, baseline);
   const together = yield* takeableSteps(state, all, currentDrafts);
   const groups = { all, waiting, tooLate, buyers, hagglers, walkers, answered, fitting, namedOnly, conflicts };
   const ids = Object.fromEntries(QUEUE_GROUPS.map(name => [name, groups[name].map(request => request.id)])) as Record<QueueGroup, string[]>;
@@ -198,7 +253,7 @@ export function* morningPlanSteps(state: CompanyState, selected: string | null, 
   const fitValue = fitLeaving.reduce((sum, id) => { const reaction = reactionTo(state, all.find(request => request.id === id)!); return sum + (reaction.kind === 'buy' ? reaction.price : 0); }, 0);
   const outlook = state.finished ? null : { ...tonight(state), leaving: leaving.length, buyersLeaving: leaving.filter(request => reactionTo(state, request).kind === 'buy').length, fitLeaving: fitLeaving.length, fitValue, haggling: hagglers.length, regularsLeaving: regularsLeaving(state).map(castName) };
   const focused = all.find(request => request.id === selected) ?? waiting[0] ?? all.at(-1);
-  const selectedTicket = focused ? yield* ticketSteps(state, focused, forecasts.get(focused.id) ?? null, makers.get(focused.id) ?? null, currentDrafts) : null;
+  const selectedTicket = focused ? yield* ticketSteps(state, focused, forecasts.get(focused.id) ?? null, baseline, makers.get(focused.id) ?? null, currentDrafts) : null;
   const same = new Map<string, string[]>();
   if (state.day !== 0) for (const request of all) {
     yield;
@@ -221,16 +276,7 @@ export function* morningPlanSteps(state: CompanyState, selected: string | null, 
     const plan = dayPlan(together.state);
     if (plan) spare = plan.lanes.filter(lane => lane.kind === 'human').reduce((sum, lane) => sum + lane.length - plan.blocks.filter(block => block.resourceId === lane.id).reduce((minutes, block) => minutes + block.to - block.from, 0), 0);
   }
-  const exposed: MorningPlan['exposed'] = [];
-  if (!state.finished) for (const job of state.jobs) {
-    if (job.status !== 'active' || job.dueAt > (state.day + 2) * RULES.minutesPerDay || (job.stage !== 'brief' && job.stage !== 'produce')) continue;
-    const future = structuredClone(state);
-    for (const next of future.jobs) if (next.stage !== 'rework') next.reworkFlag = false;
-    while (!future.finished && future.minute < job.dueAt) { yield; simulateDay(future, { forecast: true, redo: [job.id] }); }
-    if (future.jobs.find(next => next.id === job.id)?.status !== 'missed' || baseline.atRisk.includes(job.id) || baseline.existingAfterSeason.includes(job.id)) continue;
-    const method = job.method ?? (state.staffing.aiTier !== 'none' && routedToAi(state.staffing, job) ? 'ai' : 'human');
-    exposed.push({ jobId: job.id, bp: redoBpToday(state, method, job.need) });
-  }
+  const exposed = yield* redoSteps(state, baseline, selectedTicket, focused, focused && forecasts.get(focused.id), focused && currentDrafts[focused.id]);
   const lost = state.day < 2 || state.finished ? [] : yield* lostSoFarSteps(state);
   const studioHint = yield* studioHintSteps(state);
   yield;
@@ -238,7 +284,7 @@ export function* morningPlanSteps(state: CompanyState, selected: string | null, 
   const considering = focused?.status === 'waiting' ? focused.id : null;
   yield;
   const calendar = { baseline: baseCalendar, considering, preview: considering ? dayPlan(state, considering, currentDrafts[considering]) : baseCalendar };
-  return { key: morningPlanKey(state, selected, drafts), forecasts, queue, outlook, selectedTicket, same: sameGroups, sameTakeable, lost, studioHint, calendar, spare, exposed };
+  return { key: morningPlanKey(state, selected, drafts), forecasts, queue, outlook, selectedTicket, same: sameGroups, sameTakeable, lost, studioHint, calendar, spare, exposed, rescue };
 }
 
 /** Synchronous reference for tests and non-interactive callers. UI callers use startMorningPlan. */

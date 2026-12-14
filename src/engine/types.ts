@@ -93,7 +93,7 @@ export interface RunConfig {
   scenarioId: string;
   seed: string;
   continuation?: ContinuationSnapshot;
-  opening?: 'clem-first-order';
+  opening?: 'clem-first-order' | 'spare-chair';
 }
 
 export interface CarriedPieceData {
@@ -397,7 +397,7 @@ export type Command =
   | FeaturePiecesCommand
   | { type: 'preparePattern'; sourceId: string; replacePatternId?: string }
   | { type: 'teachPattern'; patternId: string; resourceId: string }
-  | { type: 'accept'; requestId: string; /** Take the neighbour's counter-offer instead of the window price. */ counter?: true; /** Who makes it (a key of RULES.makers); else whoever is free. */ maker?: string; design?: DesignSpec; intention?: CreativeIntention }
+  | { type: 'accept'; requestId: string; edition?: 'doors'; /** Take the neighbour's counter-offer instead of the window price. */ counter?: true; /** Who makes it (a key of RULES.makers); else whoever is free. */ maker?: string; design?: DesignSpec; intention?: CreativeIntention }
   | { type: 'acceptProject'; projectId: ProjectId; approach: ProjectApproach; maker?: string; design?: DesignSpec; sourceId?: string }
   | { type: 'reserve'; requestId: string; startsInDays: 1 | 2; design?: DesignSpec; intention?: CreativeIntention }
   | { type: 'mentor'; resourceId: string; specialization: Specialization }

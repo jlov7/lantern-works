@@ -57,7 +57,9 @@ export function streetDisplayAt(state: CompanyState, minute = state.minute) {
       if (seen.has(carried.castId)) continue;
       seen.add(carried.castId);
       const cast = CAST_BY_ID[carried.castId];
-      locations.push({ id: carried.id, placeId: carried.castId, castId: carried.castId, name: cast?.name ?? 'The neighbourhood', place: cast?.business ?? 'Lantern Works', title: carried.title, line: `Kept from Season ${carried.sourceSeason}. This is the composition you carried into the studio.`, carried });
+      const approach = carried.source?.kind === 'project' ? carried.source.approach : carried.approach;
+      const privateKeepsake = carried.castId === 'hugo' && approach === 'quiet-sendoff';
+      locations.push({ id: carried.id, placeId: carried.castId, castId: carried.castId, name: cast?.name ?? 'The neighbourhood', place: privateKeepsake ? 'Hugo’s keepsake' : cast?.business ?? 'Lantern Works', title: carried.title, line: `Kept from Season ${carried.sourceSeason}. This is the composition you carried into the studio.`, carried, privateKeepsake });
     }
     locations.sort((a, b) => a.place.localeCompare(b.place) || a.placeId.localeCompare(b.placeId));
   }

@@ -27,3 +27,10 @@
   .practice-plan { padding: .65rem; }
   .decision-practice .practice-results { font-size: .9rem; }
 }
+
+.festival-promises .practice-plan figure { margin: .8rem 0; }
+.festival-promises .campaign-art { display: block; max-height: 15rem; max-width: 100%; margin: 0 auto .5rem; }
+.festival-promises .practice-plan .btn { margin: .2rem .3rem .2rem 0; }
+@media (max-width: 570px) {
+  .festival-promises .practice-plans { grid-template-columns: minmax(0, 1fr); }
+}

@@ -17,7 +17,10 @@
 .first-proof__own-line summary { min-height: 44px; padding-block: .8rem; font-size: .85rem; cursor: pointer; }
 .first-proof__own-line label { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .4rem; font-size: .85rem; }
 .first-proof__own-line input { box-sizing: border-box; width: 100%; min-height: 44px; padding: .6rem; color: #243e36; background: #fff5df; border: 1px solid #af9d7e; font: inherit; }
-.first-proof__promise { margin: .7rem 0 0; font-size: .75rem; line-height: 1.45; color: #635641; }
+/* Keep the controls still when a quote arrives between pointer down and up. */
+.first-proof__promise { display: grid; margin: .7rem 0 0; font-size: .75rem; line-height: 1.45; color: #635641; }
+.first-proof__promise > span { grid-area: 1 / 1; }
+.first-proof__promise > [aria-hidden] { visibility: hidden; }
 .modal:has(.first-proof-inspection) { width: min(760px, calc(100vw - 16px)); max-width: calc(100vw - 16px); max-height: calc(100svh - 16px); }
 .modal:has(.first-proof-inspection) .modal-inner { display: flex; flex-direction: column; gap: .75rem; box-sizing: border-box; max-height: calc(100svh - 16px); padding: .75rem; }
 .modal:has(.first-proof-inspection) .modal-head { flex-wrap: wrap; flex-shrink: 0; gap: .6rem; }

@@ -22,6 +22,7 @@ test('a real anniversary commission takes the approved paper from proof to Clemâ
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
+  await page.getByText('Short visits and practice', { exact: true }).click();
   await page.getByRole('link', { name: 'Play Clemâ€™s commission' }).click();
   await expect(page.getByRole('heading', { name: 'Ten years of Clem' })).toBeVisible();
   await page.getByRole('button', { name: 'Poppy & cream' }).click();

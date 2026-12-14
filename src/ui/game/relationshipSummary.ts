@@ -27,6 +27,10 @@ function morningMenus(state: CompanyState): Map<number, OfferSpec[]> {
   return menus;
 }
 
+export function refusedChange(state: CompanyState, contractId: string, through: number): boolean {
+  return state.relationshipMemory?.some(m => m.kind === 'change-refused' && m.contractId === contractId && m.minute <= through) ?? false;
+}
+
 /** Project recorded dealings without changing old-rule state or inventing a cause lost at continuation. */
 export function relationshipSummary(state: CompanyState, castId: string, minute = state.minute) {
   const shown = Math.min(minute, state.minute);

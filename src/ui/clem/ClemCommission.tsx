@@ -7,6 +7,7 @@ import { credits, dayLabel } from '../format';
 import { artifactLabel } from '../game/portfolio';
 import { PrintLift } from '../portfolio/PrintLift';
 import { useReducedMotion } from '../useReducedMotion';
+import { useChristmas } from '../useChristmas';
 import clemPortrait from '../atelier/assets/clem.webp';
 import pressBench from './assets/press-bench.webp';
 import { JazzStorefront } from './JazzStorefront';
@@ -37,6 +38,7 @@ export default function ClemCommission() {
   const delivery = useMemo(() => approved ? printClem(approach, design) : null, [approved, approach, design]);
   const quote = useMemo(() => step === 'review' ? clemQuote(approach, design) : null, [step, approach, design]);
   const reducedMotion = useReducedMotion();
+  const christmas = useChristmas();
   const heading = useRef<HTMLHeadingElement>(null);
   const before = useRef(step);
 
@@ -82,7 +84,7 @@ export default function ClemCommission() {
   const proof = item?.brief.proof;
   const finishedPrint = item && proof ? <DesignedPrint piece={proof.design.pieces[item.launch - 1]!} copy={proof.pieces[item.launch - 1]!.copy} label={artifactLabel(item.brief, item.launch)} /> : null;
   return (
-    <main className="clem-commission" id="main" data-step={step}>
+    <main className="clem-commission" id="main" data-step={step} data-christmas={christmas || undefined}>
       <header className="clem-top">
         <a href="./">Lantern Works</a>
         <ol aria-label="Commission progress">
@@ -107,7 +109,7 @@ export default function ClemCommission() {
           {step === 'brief' && <>
             <div className="clem-customer">
               <img src={clemPortrait} alt="" width="64" height="64" />
-              <blockquote>“Ten years in the same room. What do you think belongs in the window?”</blockquote>
+              <blockquote>{christmas ? '“Ten Christmases in the same room. The first year we only had six chairs. What do you think belongs in the window?”' : '“Ten years in the same room. What do you think belongs in the window?”'}</blockquote>
             </div>
             <fieldset className="clem-directions">
               <legend>Choose a direction</legend>
@@ -157,6 +159,7 @@ export default function ClemCommission() {
               <blockquote>{approach === 'new-band' ? '“Their name on the wall. That’s where we start.”' : '“That’s the room on the first night. It still looks like us.”'}</blockquote>
             </div>
             <p>{artifactLabel(item.brief, item.launch)} · delivered {dayLabel(item.day!)}</p>
+            {christmas && <p className="christmas-story">Clem keeps the lamp on beside your print while he stacks the chairs.</p>}
             <details className="clem-close-look"><summary>Look closely at the print</summary>{finishedPrint}</details>
             <button type="button" className="clem-quiet" onClick={again}>Make another version</button>
           </>}

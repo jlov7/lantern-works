@@ -1,5 +1,5 @@
 import { designSchema, fitMotif, validateDesign } from '../../engine/design';
-import { ordinaryBrief, ordinaryIntentions } from '../../engine/ordinary';
+import { ordinaryIntentions } from '../../engine/ordinary';
 import { RULES } from '../../engine/rules';
 import { FIRST_ORDER_RULES_VERSION, PRESS_CHOICE_RULES_VERSION } from '../../engine/versions';
 import { forecast, fits, reactionTo } from '../../engine/selectors';
@@ -7,22 +7,18 @@ import { applyCommand, createRun, stageEffort } from '../../engine/sim';
 import { z } from 'zod/mini';
 import { castName } from '../format';
 import { FIRST_SEASON } from '../screens/firstSeason';
+import { firstOrderBrief, firstOrderMorning as morning, firstOrderRequest as request } from './firstOrderBrief';
 import { portfolioAt } from './portfolio';
 
+export { firstOrderBrief, firstOrderMorning, firstOrderOffer } from './firstOrderBrief';
+
 const legacyMorning = createRun(FIRST_SEASON, PRESS_CHOICE_RULES_VERSION);
-const morning = createRun({ ...FIRST_SEASON, opening: 'clem-first-order' }, FIRST_ORDER_RULES_VERSION);
-export const firstOrderMorning = morning;
-const request = morning.requests.find(item => item.castId === 'clem')!;
-const reaction = reactionTo(morning, request);
-if (reaction.kind !== 'buy') throw new Error('Clem must have a first-morning offer.');
-export const firstOrderOffer = reaction.offer;
-export const firstOrderBrief = ordinaryBrief(request, firstOrderOffer)!;
 const waitingBuyers = morning.requests.filter(item => item !== request && reactionTo(morning, item).kind === 'buy');
 export const firstOrderBuyers = waitingBuyers.length;
 
 const editions = {
-  room: { title: 'The room', maker: 'h1', makerName: 'Ada', intention: 'clem-room', layout: 'gallery' },
-  band: { title: 'The musicians', maker: 'h2', makerName: 'Tomas', intention: 'clem-band', layout: 'headline' },
+  room: { title: 'The room', maker: 'h1', makerName: 'Ada', intention: 'clem-room', layout: 'gallery', promise: 'clem' },
+  band: { title: 'The musicians', maker: 'h2', makerName: 'Tomas', intention: 'clem-band', layout: 'headline', promise: 'yara' },
 } as const;
 const editionIds = ['room', 'band'] as const;
 const promiseIds = ['clem', 'yara'] as const;
@@ -117,7 +113,7 @@ export function firstOrderPromiseOutcome(promise: NonNullable<FirstOrder['promis
   const order = yaraReturns ? state.requests.find(req => req.castId === 'yara' && req.day === state.day && req.status === 'waiting') : undefined;
   const yaraHasRoom = !!order && reactionTo(state, order).kind === 'buy' && fits(forecast(state, order.id));
   const roomPrint = state.contracts.some(contract => contract.requestId === request.id && contract.intention === editions.room.intention);
-  return { kept: promise === 'clem' ? roomPrint : yaraHasRoom, yaraReturns, yaraHasRoom, roomPrint };
+  return { kept: promise === 'clem' ? roomPrint : yaraHasRoom, yaraReturns, yaraHasRoom, roomPrint, yaraOrderId: order?.id };
 }
 
 export function replayFirstOrderPromise(draft: FirstOrder): FirstOrder {

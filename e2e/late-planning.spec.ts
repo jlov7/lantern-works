@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import frozen from '../src/engine/fixtures/legacy-5.0.0.json' with { type: 'json' };
 import { replay } from '../src/engine/sim';
 import { reactionTo, windowRequests, workFor } from '../src/engine/selectors';
@@ -80,8 +80,7 @@ test('late-season roster uses the matching worker plan and comparison does no ma
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lantern.runs.v1')!)[0].commands)).toEqual([...commands, { type: 'pace', pace: 'careful' }]);
 });
 
-
-test('editing a proof keeps keyboard focus while approval waits for its matching plan', async ({ page }) => {
+async function visitWithDelayedProofs(page: Page) {
   await page.addInitScript(() => {
     const Original = window.Worker;
     const planning = { held: false, release: [] as (() => void)[] };
@@ -95,11 +94,44 @@ test('editing a proof keeps keyboard focus while approval waits for its matching
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'First season: Main Street (guided)', exact: true }).click();
+  await expect(page.locator('.first-proof')).toBeVisible();
+  const hold = () => page.evaluate(() => { (window as unknown as { proofPlanningCheck: { held: boolean } }).proofPlanningCheck.held = true; });
+  const release = () => page.evaluate(() => {
+    const planning = (window as unknown as { proofPlanningCheck: { held: boolean; release: (() => void)[] } }).proofPlanningCheck;
+    planning.held = false;
+    for (const release of planning.release.splice(0)) release();
+  });
+  return { hold, release };
+}
+
+test('a quote that finishes during a press keeps the headline control under the pointer', async ({ page }) => {
+  const quote = await visitWithDelayedProofs(page);
+  const proof = page.locator('.first-proof');
+  await quote.hold();
+  await proof.getByRole('button', { name: 'River green' }).click();
+  const pending = page.getByRole('status').filter({ hasText: 'Updating the quote' });
+  await expect(pending).toBeVisible();
+  const trigger = proof.locator('summary');
+  await trigger.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const before = (await trigger.boundingBox())!;
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.mouse.down();
+  await quote.release();
+  await expect(pending).toHaveCount(0);
+  const after = (await trigger.boundingBox())!;
+  await page.mouse.up();
+  expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+  await expect(proof.getByRole('textbox')).toBeVisible();
+  await expect(proof.locator('svg[data-palette]')).toHaveAttribute('data-palette', 'river');
+});
+
+test('editing a proof keeps keyboard focus while approval waits for its matching plan', async ({ page }) => {
+  const quote = await visitWithDelayedProofs(page);
   const first = page.locator('.first-proof');
   await first.locator('summary').click();
   const line = first.getByRole('textbox');
   await line.focus();
-  await page.evaluate(() => { (window as unknown as { proofPlanningCheck: { held: boolean } }).proofPlanningCheck.held = true; });
+  await quote.hold();
   await page.keyboard.type('Stay for the last note');
   await expect(line).toHaveValue('Stay for the last note');
   await expect(line).toBeFocused();
@@ -109,11 +141,7 @@ test('editing a proof keeps keyboard focus while approval waits for its matching
   await expect(approve).toBeDisabled();
   await expect(page.getByRole('region', { name: 'Day controls' }).locator('.btn-open')).toBeDisabled();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lantern.runs.v1')!)[0].commands)).toEqual([]);
-  await page.evaluate(() => {
-    const planning = (window as unknown as { proofPlanningCheck: { held: boolean; release: (() => void)[] } }).proofPlanningCheck;
-    planning.held = false;
-    for (const release of planning.release.splice(0)) release();
-  });
+  await quote.release();
   await expect(page.getByRole('status').filter({ hasText: 'Updating the quote' })).toHaveCount(0);
   await expect(line).toBeFocused();
   await expect(line).toHaveValue('Stay for the last note');

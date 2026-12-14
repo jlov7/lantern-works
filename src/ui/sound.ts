@@ -109,6 +109,11 @@ export const sounds = {
     tone(659, 0.09, 0.25, { gain: 0.05 });
     tone(784, 0.18, 0.4, { gain: 0.05 });
   },
+  /** A customer is on the line. One soft ring when the workday stops. */
+  call: () => {
+    tone(466, 0, 0.14, { type: 'triangle', gain: 0.044 });
+    tone(554, 0.16, 0.18, { type: 'triangle', gain: 0.035 });
+  },
   /** A parcel reaches the rack. Debounced so a burst of deliveries is one chime, not a pile-up. */
   delivered: () => {
     const now = typeof performance === 'undefined' ? Date.now() : performance.now();

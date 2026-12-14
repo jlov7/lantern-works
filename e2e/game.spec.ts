@@ -134,6 +134,7 @@ test('a full season through the real UI matches a headless replay of the same mo
 test('the window reacts live to a price change, and nothing is sold until you say so', async ({ page }) => {
   await page.goto(STREET);
   const verdicts = page.locator('.ticket .verdict');
+  await expect(verdicts.first()).toBeVisible();
   const before = await verdicts.allTextContents();
   await goPlace(page, 'Studio');
   await page.getByRole('button', { name: /^Redesign/ }).click();
@@ -141,8 +142,8 @@ test('the window reacts live to a price change, and nothing is sold until you sa
   await ws.getByLabel('Price for the whole offer').fill('300');
   await ws.getByRole('button', { name: 'Put on the window' }).click();
   await goPlace(page, 'Window');
-  const after = await verdicts.allTextContents();
-  expect(after).not.toEqual(before);
+  await expect(verdicts.first()).toBeVisible();
+  await expect.poll(() => verdicts.allTextContents()).not.toEqual(before);
   const { commands } = await savedCommands(page);
   expect(commands.some((c) => c.type === 'accept')).toBe(false);
 });

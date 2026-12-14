@@ -80,7 +80,7 @@ for (const run of [pending, finished]) test(`keep a ${run.id} season as an exact
   expect(requests.every(url => new URL(url).origin === origin)).toBe(true);
 });
 
-for (const cancel of [false, true]) test(`saved-season details wait for a pointer gesture to ${cancel ? 'cancel' : 'open Continue'}`, async ({ page }) => {
+async function holdSaveDetails(page: Page) {
   await page.addInitScript(() => {
     const Original = window.Worker;
     window.Worker = class extends Original {
@@ -92,6 +92,47 @@ for (const cancel of [false, true]) test(`saved-season details wait for a pointe
       }
     };
   });
+}
+
+test('saved seasons give the summary room above the actions at double text size', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await seed(page, pending);
+  await expect(page.getByRole('button', { name: 'Continue the season', exact: true })).toBeEnabled();
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  const row = page.locator('.saved-row').first();
+  for (const width of [820, 700]) {
+    await page.setViewportSize({ width, height: 1180 });
+    const summary = (await row.locator('.saved-text').boundingBox())!;
+    const actions = (await row.locator('.saved-actions').boundingBox())!;
+    expect(actions.y).toBeGreaterThanOrEqual(summary.y + summary.height);
+    expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+});
+
+test('Continue stays under the original tap as the saved morning arrives', async ({ page }) => {
+  await page.setViewportSize({ width: 382, height: 580 });
+  await holdSaveDetails(page);
+  const run = { ...pending, label: 'One more song' };
+  await seed(page, run);
+  const before = await storage(page);
+  await page.waitForFunction(() => 'releaseSaveFacts' in window);
+  const button = page.getByRole('button', { name: 'Continue One more song', exact: true });
+  await page.evaluate(() => document.fonts.ready);
+  await button.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const point = (await button.boundingBox())!;
+  expect(point.height).toBeGreaterThanOrEqual(44);
+  await expect(page.locator('.title-entry .btn-primary')).toBeDisabled();
+  await page.evaluate(() => (window as unknown as { releaseSaveFacts: () => void }).releaseSaveFacts());
+  await expect(page.getByRole('button', { name: 'Continue the season', exact: true })).toBeEnabled();
+  const ready = (await button.boundingBox())!;
+  expect(Math.abs(ready.y - point.y)).toBeLessThanOrEqual(1);
+  await page.mouse.click(point.x + point.width / 2, point.y + point.height / 2);
+  await expect(page.getByRole('heading', { name: 'At the window', exact: true })).toBeVisible();
+  expect((await storage(page))[0]).toEqual(before[0]);
+});
+
+for (const cancel of [false, true]) test(`saved-season details wait for a pointer gesture to ${cancel ? 'cancel' : 'open Continue'}`, async ({ page }) => {
+  await holdSaveDetails(page);
   await seed(page, pending);
   const before = await storage(page);
   const button = page.getByRole('button', { name: `Continue ${pending.label}`, exact: true });

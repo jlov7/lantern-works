@@ -8,6 +8,8 @@ import { dayLabel } from '../format';
 import type { SavedRun } from '../schema';
 import type { CompanyState } from '../../engine/types';
 
+export const SAVE_PAGE_SIZE = 8;
+
 /** A save written by another rules version. persist.ts keeps these untouched; the title offers the same street fresh. */
 export interface OlderSave {
   id: string;

@@ -117,6 +117,114 @@
       "intent": "An original letterpress workbench adapted from the commission art study. The player’s live proof is drawn separately.",
       "bytes": 133058,
       "sha256": "ac3ce48d64eedec00a01a8a116f97fd443bc3fa6d257d4adbe2e65a4677ff68d"
+    },
+    {
+      "file": "src/ui/neighbourhood/assets/christmas-window.webp",
+      "title": "Printshop at Christmas",
+      "generatedOn": "2026-12-09",
+      "tool": "OpenAI built-in image generation",
+      "intent": "An amber-lit letterpress workshop on a winter evening, with room for the player’s print to be drawn separately.",
+      "bytes": 121734,
+      "sha256": "1099d6e8b4f7224ff03dba7d5623ba24769317071305deaf190d8eb0a599ac1f"
+    },
+    {
+      "file": "src/ui/foyer/assets/cinema-foyer.webp",
+      "title": "The Little Cinema foyer",
+      "generatedOn": "2026-12-09",
+      "tool": "OpenAI built-in image generation",
+      "intent": "A bentwood chair bound with red wool beside a cinema door. The open wall and table take the studio’s delivered prints.",
+      "bytes": 65224,
+      "sha256": "99b45f905a8df73bc20ef7b49a51fff1187a3cf1ede8c60bb8161ef21dc8698b"
+    },
+    {
+      "file": "src/ui/foyer/assets/knit-shop.webp",
+      "title": "Bea’s knit shop",
+      "generatedOn": "2026-12-09",
+      "tool": "OpenAI built-in image generation",
+      "intent": "A wool shop seen from the pavement in evening light. The empty glass door receives the knit shop’s own sheet.",
+      "bytes": 99228,
+      "sha256": "0259699c5655eef360875179e08fd7ab12e488abb915eb0c638ebc2cae9a6026"
+    },
+    {
+      "file": "src/ui/atelier/assets/yara.webp",
+      "title": "Yara at the studio window",
+      "generatedOn": "2026-12-12",
+      "tool": "OpenAI built-in image generation",
+      "intent": "A dance teacher in a plum jacket, waiting for the print for her new class.",
+      "bytes": 56282,
+      "sha256": "a236834539ebcfd167bef723b09997c313904b0de599460e53c514ff180fc652"
+    },
+    {
+      "file": "src/ui/atelier/assets/customers-street.webp",
+      "title": "Priya, Mina, Bea, Rosa, Zainab, Oscar",
+      "generatedOn": "2026-12-12",
+      "tool": "OpenAI built-in image generation",
+      "intent": "Six fictional neighbours at the studio window, in two rows from left to right.",
+      "bytes": 229008,
+      "sha256": "cebaed7eb7a8d824c0e074caa19a43a14715db55c4e53fe97d14804892787df7"
+    },
+    {
+      "file": "src/ui/atelier/assets/customers-market.webp",
+      "title": "Ines, Kofi, Eli, Odile, Sam, Ravi",
+      "generatedOn": "2026-12-12",
+      "tool": "OpenAI built-in image generation",
+      "intent": "Six fictional neighbours at the studio window, in two rows from left to right.",
+      "bytes": 211594,
+      "sha256": "c827a92d372b1952fcc779760da24bd175d57bc6587f6d969da26a2621042672"
+    },
+    {
+      "file": "src/ui/atelier/assets/customers-shops.webp",
+      "title": "Nell, Wren, Juno, Theo, Lu, Ash",
+      "generatedOn": "2026-12-12",
+      "tool": "OpenAI built-in image generation",
+      "intent": "Six fictional neighbours at the studio window, in two rows from left to right.",
+      "bytes": 221106,
+      "sha256": "a2664cc28c6d5d230fa3e421d68340cea866f329f280d1b869b5007ed8dce0f9"
+    },
+    {
+      "file": "src/ui/atelier/assets/customers-craft.webp",
+      "title": "Dev, Florence, Idris, Pip, Yusuf, Tilly",
+      "generatedOn": "2026-12-12",
+      "tool": "OpenAI built-in image generation",
+      "intent": "Six fictional neighbours at the studio window, in two rows from left to right.",
+      "bytes": 240534,
+      "sha256": "a064315d48406a0a8b6d9cd45bbb481345800d6bd798c272f3c8cf89affd4389"
+    },
+    {
+      "file": "src/ui/atelier/assets/customers-square.webp",
+      "title": "Gus, Amara, Bo, Finn, Lorna, Agnes",
+      "generatedOn": "2026-12-12",
+      "tool": "OpenAI built-in image generation",
+      "intent": "Six fictional neighbours at the studio window, in two rows from left to right.",
+      "bytes": 224476,
+      "sha256": "5d474b5c6fce807d8fa4900aa7e4fb53197befee9456691fa89db044086e7fab"
+    },
+    {
+      "file": "src/ui/atelier/assets/customers-lane.webp",
+      "title": "Tobias, Saoirse, Malik, Rory, Hana, Ollie",
+      "generatedOn": "2026-12-12",
+      "tool": "OpenAI built-in image generation",
+      "intent": "Six fictional neighbours at the studio window, in two rows from left to right.",
+      "bytes": 233208,
+      "sha256": "44e3537e4052d60611094bed7eb03f30dd54ffa65201cd598cfbf6af5831f89d"
+    },
+    {
+      "file": "src/ui/atelier/assets/dance-class.webp",
+      "title": "After class at Yara’s",
+      "generatedOn": "2026-12-12",
+      "tool": "OpenAI built-in image generation",
+      "intent": "Yara and her pupil leave room for the player’s two prints on the noticeboard.",
+      "bytes": 172366,
+      "sha256": "fc11567d3fab6c2b3a13c63aaedef8098e96b67ddf157562b724b665cc847c44"
+    },
+    {
+      "file": "src/ui/atelier/assets/anniversary-wave.webp",
+      "title": "One chair to the left",
+      "generatedOn": "2026-12-12",
+      "tool": "OpenAI built-in image generation",
+      "intent": "Clem waves to his sister at the piano. A wooden panel holds two prints and her opening night ticket.",
+      "bytes": 111284,
+      "sha256": "36ab2202e3b2668338c4c09835aaaa63d501ab4c8b1bc9984c06d4b492515888"
     }
   ]
 }

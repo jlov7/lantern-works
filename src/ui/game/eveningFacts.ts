@@ -8,6 +8,7 @@ import { castBusiness, castName, credits, dayLabel, hours, num } from '../format
 import { clockLabel } from '../timeline';
 import { priceTarget } from './workshopMath';
 import { studioHint } from './studioHint';
+import { refusedChange } from './relationshipSummary';
 import { acceptedSibling } from './orderIntake';
 import { bookingsWorked } from './booking';
 import type { Playback } from './clock';
@@ -203,7 +204,7 @@ const SORRY: Record<SegmentId, string[]> = {
  * A note from one neighbour about today: a miss first (it matters most), otherwise the biggest launch delivered.
  * Which line is picked follows the launch, so a replay of the same day says the same thing.
  */
-export function noteOf(after: CompanyState, day: number): string | null {
+export function noteOf(after: CompanyState, day: number, alreadyShown?: string): string | null {
   const today = (type: 'missed' | 'delivered') =>
     after.events
       .filter((e) => e.day === day && e.type === type && e.jobId)
@@ -213,7 +214,10 @@ export function noteOf(after: CompanyState, day: number): string | null {
   const pick = <T,>(xs: T[], key: string) => xs[[...key].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % xs.length]!;
   const missed = today('missed')[0];
   if (missed) return `${castName(missed.j.castId)} at ${castBusiness(missed.j.castId)}: "${pick(SORRY[missed.c.segment], missed.j.id)}"`;
-  const best = today('delivered').sort((a, b) => b.c.price - a.c.price)[0];
+  const deliveries = today('delivered');
+  const cut = deliveries.find(({ c, j }) => refusedChange(after, c.id, j.deliveredAt!));
+  if (cut) return `${castName(cut.j.castId)} took the original print. You turned down the change and lost a customer.`;
+  const best = deliveries.filter(({ j }) => j.id !== alreadyShown).sort((a, b) => b.c.price - a.c.price)[0];
   if (!best) return null;
   return `${castName(best.j.castId)} at ${castBusiness(best.j.castId)}: "${pick(THANKS[best.c.segment], best.j.id)}"`;
 }

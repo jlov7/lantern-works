@@ -58,7 +58,10 @@ export function usePlayback({ run, reducedMotion, speed, sound, announce, onSeas
     if (err) return err;
     const after = run.current();
     if (!run.meta.readOnly) markEvening(run.meta.id, before.day);
-    if (sound) sounds.open();
+    if (sound) {
+      if (reducedMotion && after.call) sounds.call();
+      else sounds.open();
+    }
     const clock = new Clock(before.minute, reducedMotion && !after.call);
     // A booked lesson lasts one screen second at normal speed. Let the player see it before resuming.
     if (!reducedMotion && hasAuthorshipRules(before.rulesVersion) && frameAt(before, after, before.minute).workers.some(worker => worker.mentoring || worker.patternId)) clock.pause(true);
@@ -87,7 +90,7 @@ export function usePlayback({ run, reducedMotion, speed, sound, announce, onSeas
   );
 
   const next = useCallback(() => {
-    clearEvening();
+    clearEvening(run.meta.id);
     currentPlay.current = null;
     setPlay(null);
     const s = run.current();
@@ -128,18 +131,22 @@ export function usePlayback({ run, reducedMotion, speed, sound, announce, onSeas
     let hour = Math.floor((heard - start) / 60);
     let lastSaid = 0;
     let wasDone = clock.get().done;
+    let wasHeld = clock.get().held;
     return clock.subscribe(() => {
       const latest = currentPlay.current;
       if (!latest || latest.clock !== clock) return;
       const { before, after } = latest;
-      const { t, done } = clock.get();
+      const { t, done, held } = clock.get();
       if (sound && t > heard) {
+        let cue: 'delivered' | 'missed' | 'kit' | undefined;
         for (const e of after.events) {
           if (e.minute <= heard || e.minute > t || e.minute < start) continue;
-          if (e.type === 'delivered') sounds.delivered();
-          else if (e.type === 'missed') sounds.missed();
-          else if (e.type === 'kit_ready') sounds.kit();
+          if (e.type === 'missed') cue = 'missed';
+          else if (e.type === 'delivered' && cue !== 'missed') cue = 'delivered';
+          else if (e.type === 'kit_ready' && !cue) cue = 'kit';
         }
+        if (held && !wasHeld) sounds.call();
+        else if (cue) sounds[cue]();
       }
       heard = t;
       const h = Math.floor((t - start) / 60);
@@ -150,6 +157,7 @@ export function usePlayback({ run, reducedMotion, speed, sound, announce, onSeas
       }
       hour = h;
       wasDone = done;
+      wasHeld = held;
     });
   }, [play, sound, announce]);
 

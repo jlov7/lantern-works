@@ -436,7 +436,9 @@ export default function FirstOrderWorld({
         const pose = leaverPose(index, elapsed, input.reduced, lanes?.[id]);
         const point = project([pose.at[0], 1.95, pose.at[2]], camera, dimensions);
         if (point.x < 0 || point.x > size.width) crossedAt[index] ??= time;
-        const x = Math.max(edge, Math.min(size.width - edge, point.x));
+        // Keep the name on the street until its owner leaves, then follow them off the edge.
+        const inset = Math.max(edge, Math.min(size.width - edge, point.x));
+        const x = inset + Math.min(0, point.x) + Math.max(0, point.x - size.width);
         const fadeIn = Math.min(1, Math.max(0, elapsed / 160));
         const fadeOut = Math.max(0, 1 - (time - (crossedAt[index] ?? time)) / 160);
         const opacity = pose.visible && elapsed >= 0 ? (input.reduced ? 1 : fadeIn * fadeOut) : 0;
@@ -486,7 +488,7 @@ export default function FirstOrderWorld({
       <StageBoundary onFailure={fail}><Suspense fallback={null}>
         <Canvas scene={scene} stage={stage} overlayWidth={fit.overlay} signature={signature}
           textures={textures} warmupReady={textures.size === sources.length} view="studio"
-          phone={size.width < 540} visible={visible} reducedMotion={reducedMotion} pan={0} focusedJob={null} onContextLost={fail} onWorkerFailure={fail}
+          phone={size.width < 540} visible={visible && !holdIllustration} reducedMotion={reducedMotion} pan={0} focusedJob={null} onContextLost={fail} onWorkerFailure={fail}
           onMetrics={paint} onWarmed={setWarmup} onSignatureAck={acknowledge} onTexturesCommitted={commit} />
       </Suspense></StageBoundary>
       {walking && walk?.turnedAway.map((name, index) => {

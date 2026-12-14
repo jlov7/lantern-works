@@ -1,5 +1,5 @@
 import { DUR, EASE } from '../motion';
-import { PLATEN, WHEEL } from './signatureTargets';
+import { LEAVE_MS, PLATEN, STAGGER_MS, WHEEL } from './signatureTargets';
 
 export const PULL = {
   trackRatio: .68,
@@ -10,7 +10,7 @@ export const PULL = {
   tapSlopPx: 6,
 } as const;
 export const COMMIT_MS = { bite: DUR.fast, hold: 90, release: DUR.slow, peelAt: 380 } as const;
-export const BEAT_MS = { move: DUR.moment, walk: 1600, stagger: 180, settle: 110 } as const;
+export const BEAT_MS = { move: DUR.moment, walk: LEAVE_MS, stagger: STAGGER_MS, settle: 110 } as const;
 export const PRESS_MS = COMMIT_MS.bite + COMMIT_MS.hold + COMMIT_MS.release;
 export const SPRING_MS = DUR.base;
 export const REDUCED_BEAT_MS = 1400;

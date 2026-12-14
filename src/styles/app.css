@@ -1252,6 +1252,11 @@ details.more[open] > summary::before {
   font-size: 1.15rem;
   margin-bottom: 0.25rem;
 }
+.call-subject { display: grid; grid-template-columns: clamp(3.5rem, 16vw, 5.5rem) minmax(0, 1fr); gap: .7rem; align-items: center; margin-block: .6rem; }
+.call-subject p { margin: 0; }
+.call-subject .call-print-title { margin-bottom: .2rem; font-weight: 700; }
+.call-art .campaign-art { display: block; width: 100%; height: auto; box-shadow: 0 2px 5px #332a2140; }
+.christmas-story { margin: .55rem 0 .7rem; padding-inline-start: .65rem; border-inline-start: 2px solid #a98152; }
 .call-options {
   list-style: none;
   margin: 0.6rem 0 0;
@@ -2200,22 +2205,6 @@ thead th {
   margin: 0 auto;
   padding: 2rem 1.25rem 3rem;
 }
-.title-hero {
-  padding: 2rem 0 1.5rem;
-  max-width: 720px;
-}
-.title-sign {
-  display: inline-block;
-  background: var(--ui-paper);
-  color: var(--ui-ink);
-  font-family: var(--font-sign);
-  font-size: 1.1rem;
-  padding: 0.35rem 1rem;
-  border-radius: 4px;
-  box-shadow: 0 0 60px 10px var(--lamp-glow);
-  margin-bottom: 1.5rem;
-  transform: rotate(-1.5deg);
-}
 .lede {
   font-size: 1.15rem;
   max-width: 62ch;
@@ -3073,8 +3062,6 @@ details.dayplan[open] > summary {
 .workshop-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 2rem; }
 .workshop-preview { align-self: start; border-left: 1px solid var(--ui-edge); border-radius: 0; }
 .workshop .field, .workshop .seg { padding-bottom: 0.3rem; }
-.title-sign { box-shadow: none; }
-.first-season { box-shadow: none; border-color: var(--ui-edge); }
 @media (min-width: 981px) {
   .stage { max-width: 1440px; margin-inline: auto; gap: 1.5rem; padding: 1.25rem 1.5rem; }
 }

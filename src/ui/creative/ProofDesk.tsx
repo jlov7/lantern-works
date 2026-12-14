@@ -40,6 +40,15 @@ export function ProofDesk({ brief, design, onChange, disabled = false, focused =
     return () => { stopObserving(); window.removeEventListener('resize', measure); };
   }, []);
   useLayoutEffect(() => { if (focused) tools.current!.scrollTop = 0; }, [mode, focused, pieceIndex]);
+  // At either end WebKit can pass Home or End on to the surrounding page.
+  const scrollTools = (event: KeyboardEvent<HTMLDivElement>) => {
+    const tray = event.currentTarget;
+    if (event.target !== tray || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key !== 'Home' && event.key !== 'End') return;
+    if (tray.scrollHeight - tray.clientHeight <= 1) return;
+    event.preventDefault();
+    tray.scrollTop = event.key === 'Home' ? 0 : tray.scrollHeight;
+  };
   const index = Math.min(pieceIndex, design.pieces.length - 1);
   const piece = design.pieces[index]!;
   const page = brief.pieces[index]!;
@@ -124,7 +133,7 @@ export function ProofDesk({ brief, design, onChange, disabled = false, focused =
         <p className="proof-desk__caption" id={`${uid}-drag-help`}>{disabled ? 'The approved composition.' : 'Drag an illustration. Use arrow keys for small moves.'}<span>Swipe the paper edges to scroll.</span></p>
         <div className="proof-desk__tray" role="tablist" aria-label="Proof tools">{MODES.map((name, i) => <button key={name} ref={node => { tabs.current[i] = node; }} id={`${uid}-tab-${name}`} type="button" role="tab" aria-selected={mode === name} aria-controls={`${uid}-panel-${name}`} tabIndex={mode === name ? 0 : -1} onClick={() => setMode(name)} onKeyDown={event => { const next = event.key === 'ArrowRight' ? (i + 1) % MODES.length : event.key === 'ArrowLeft' ? (i + MODES.length - 1) % MODES.length : event.key === 'Home' ? 0 : event.key === 'End' ? MODES.length - 1 : undefined; if (next === undefined) return; event.preventDefault(); setMode(MODES[next]!); tabs.current[next]?.focus(); }}>{name}</button>)}</div>
       </div>
-      <div ref={tools} className="proof-desk__tools" role={focused ? 'region' : undefined} aria-label={focused ? `${mode} tools` : undefined} tabIndex={focused ? 0 : undefined}>
+      <div ref={tools} className="proof-desk__tools" onKeyDown={focused && !flowTools ? scrollTools : undefined} role={focused ? 'region' : undefined} aria-label={focused ? `${mode} tools` : undefined} tabIndex={focused ? 0 : undefined}>
       <div role="tabpanel" id={`${uid}-panel-Page`} aria-labelledby={`${uid}-tab-Page`} hidden={mode !== 'Page'} tabIndex={0}>
       {matchingPatterns.length > 0 && <fieldset className="proof-desk__patterns" disabled={disabled}><legend>Start from a studio pattern</legend><p>This customer's words stay in place. Savings apply when the maker knows the pattern.</p>{matchingPatterns.map(pattern => <div key={pattern.id}><button type="button" onClick={() => onChange(structuredClone(pattern.design))}>Use {pattern.title}</button><p className="small">{patternBriefingLine(pattern.briefReductions, brief.pieces.map(piece => piece.title))}</p></div>)}<button type="button" onClick={() => onChange(structuredClone(brief.defaultDesign))}>Use the standard proof</button></fieldset>}
       <fieldset disabled={disabled}><legend className="proof-desk__tool-title">Set the page</legend>

@@ -4,6 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { replay } from '../src/engine/sim';
 import { reactionTo } from '../src/engine/selectors';
+import { RULES } from '../src/engine/rules';
 import { ordinaryBrief } from '../src/engine/ordinary';
 import { FIRST_SEASON } from '../src/ui/screens/firstSeason';
 import type { Command, RunConfig } from '../src/engine/types';
@@ -42,6 +43,54 @@ async function choose(page: Page, name: string) {
   await expect(page.locator('[data-customer-heading]')).toHaveText(name);
   await expect(page.locator('[data-customer-heading]')).toBeFocused();
 }
+
+test('Clem and a design choice fit above the dock on both short Duo layouts', async ({ page }) => {
+  const customer = page.locator('[data-customer-heading]');
+  const choice = page.getByRole('button', { name: 'Give people a sense of the room', exact: true });
+  for (const viewport of [{ width: 382, height: 580 }, { width: 594, height: 368 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto(`/#play=main-street:first-season:${RULES.version}`);
+    await expect(customer).toHaveText('Clem');
+    await expect(choice).toBeEnabled();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await choice.evaluate(button => {
+      const { top, bottom, x, width, height } = button.getBoundingClientRect();
+      const dock = document.querySelector('.place-nav')!.getBoundingClientRect();
+      const heading = document.querySelector('[data-customer-heading]')!.getBoundingClientRect();
+      return scrollY === 0 && heading.top >= 0 && heading.bottom <= top && bottom <= dock.top && button.contains(document.elementFromPoint(x + width / 2, top + height / 2));
+    })).toBe(true);
+  }
+  const before = await commandsOf(page);
+  await customer.focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Inspect working proof', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(choice).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(choice).toHaveAttribute('aria-pressed', 'true');
+  await choose(page, 'Finn');
+  expect(await commandsOf(page)).toEqual(before);
+});
+
+test('the short landscape guide leaves room to try the first proof', async ({ page }) => {
+  await page.setViewportSize({ width: 594, height: 368 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'First season: Main Street (guided)', exact: true }).click();
+  const coach = page.getByRole('complementary', { name: 'Guide, step 1 of 5', exact: true });
+  await expect(coach.getByRole('heading')).toBeFocused();
+  const choice = page.getByRole('button', { name: 'Give people a sense of the room', exact: true });
+  await expect(choice).toBeEnabled();
+  await page.evaluate(() => document.fonts.ready);
+  const dock = (await page.locator('.place-nav').boundingBox())!;
+  const heading = (await page.locator('[data-customer-heading]').boundingBox())!;
+  const first = (await choice.boundingBox())!;
+  expect(heading.y).toBeGreaterThanOrEqual(0);
+  expect(first.y + first.height).toBeLessThanOrEqual(dock.y);
+  await choice.click();
+  await expect(choice).toHaveAttribute('aria-pressed', 'true');
+  await coach.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.locator('#guide-step-1')).toBeFocused();
+});
 
 for (const width of [320, 390]) test(`guided first sale keeps its decision clear of the dock at ${width}`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
@@ -193,6 +242,18 @@ test('late warning and due work remain accessible at large text and short landsc
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.evaluate(() => document.documentElement.style.fontSize = '');
   }
+  await page.setViewportSize({ width: 320, height: 580 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
+  await expect.poll(() => page.locator('.game').evaluate(game => {
+    const nav = game.querySelector('.place-nav')!.getBoundingClientRect();
+    const open = game.querySelector('.actionbar .btn-open')!.getBoundingClientRect();
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    return Number.parseFloat(getComputedStyle(game).paddingBottom) >= nav.height && open.bottom <= nav.top;
+  })).toBe(true);
+  await page.evaluate(() => document.documentElement.style.fontSize = '');
   await page.setViewportSize({ width: 844, height: 390 });
   await page.getByRole('navigation', { name: 'Game places' }).getByRole('button', { name: 'Work', exact: true }).click();
   await expect(page.locator('.work-place .due-next')).toBeVisible();

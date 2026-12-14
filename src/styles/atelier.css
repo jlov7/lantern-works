@@ -30,6 +30,18 @@
 .atelier-window[data-reduced-motion] .atelier-customer { animation:none; }
 @media (prefers-reduced-motion:reduce) { .atelier-customer { animation:none; } }
 .atelier-portrait-image { width: 100%; height: 100%; object-fit: contain; object-position: center bottom; display: block; }
+.atelier-portrait-sheet { position: relative; container-type: size; }
+.atelier-portrait-sheet > span {
+  position: absolute;
+  inset: auto 0 0;
+  margin-inline: auto;
+  width: min(100%, 100cqh);
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+.atelier-portrait-sheet img { position: absolute; max-width: none; width: 300%; height: 200%; }
+.ticket-head:has(.ticket-portrait) { position: relative; min-height: 56px; padding-inline-end: 64px; }
+.ticket-portrait { position: absolute; inset: 0 0 auto auto; width: 56px; height: 56px; }
 .atelier-artwork {
   position: absolute;
   z-index: 2;

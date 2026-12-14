@@ -57,6 +57,14 @@ export function PressPull({ reducedMotion, disabled, onStart, onCommit, children
     changeMotion('bite');
     paint(1);
     if (reducedMotion) return;
+    // Start contact on this frame. A compositor starting a frame later
+    // otherwise shortens the hold while the release timer is running.
+    const start = document.timeline.currentTime;
+    if (start !== null && root.current) {
+      for (const animation of root.current.getAnimations({ subtree: true })) {
+        if (animation instanceof CSSTransition && animation.transitionProperty === 'transform') animation.startTime = start;
+      }
+    }
     later(() => {
       changeMotion('release');
       paint(0);

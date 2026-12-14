@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
-import { bookedPracticePress, projectFor } from '../engine/projects';
+import { bookedPracticePress, projectFor, projectRecords } from '../engine/projects';
 import { goalsFor } from '../engine/goals';
 import { CAST_BY_ID, scenarioById } from '../engine/rules';
 import { medalFor, medalParFor, summarize } from '../engine/selectors';
@@ -25,7 +25,8 @@ import { StampGlyph } from './screens/StampGlyph';
 import { sounds } from './sound';
 import { earnedStamps, STAMPS } from './stamps';
 import { useReducedMotion } from './useReducedMotion';
-import { useRun, type RunMeta } from './useRun';
+import { useChristmas } from './useChristmas';
+import { useRun, type RunInitial, type RunMeta } from './useRun';
 import { PortfolioGallery } from './portfolio/PortfolioGallery';
 import { neighbourLook } from './world/looks';
 import { Figure } from './world/parts';
@@ -38,16 +39,34 @@ import { NeighbourhoodWalk } from './neighbourhood/NeighbourhoodWalk';
 import { CareerProgress } from './creative/CareerProgress';
 import { FeaturedWork } from './creative/FeaturedWork';
 import { careerIdentity } from './game/careerIdentity';
+import { contributionLine } from './game/nightContributions';
+import { PromiseComparison } from './game/PromiseComparison';
+import { PromiseRevisit } from './game/PromiseRevisit';
+import { closingDispatch } from './game/closingDispatch';
+import { CommissionRevisit } from './game/CommissionRevisit';
+import { GatheringComparison } from './game/GatheringComparison';
+import { FoyerVisit } from './foyer/FoyerVisit';
+import { FoyerRevisit } from './foyer/FoyerRevisit';
 
 const tierName = (m: string | null) => (m ? `${m[0]!.toUpperCase()}${m.slice(1)}` : null);
 
-export function EndScreen({ state: initialState, meta: initialMeta, onBranch, onNewSeason, onContinue, onHome }: { state: CompanyState; meta: RunMeta; onBranch: (day: number, state: CompanyState, meta: RunMeta) => void; onNewSeason: () => void; onContinue: (config: RunConfig, rulesVersion: string) => void; onHome: () => void }): JSX.Element {
+export function EndScreen({ state: initialState, meta: initialMeta, onBranch, onNewSeason, onContinue, onHome, onRevisit }: { state: CompanyState; meta: RunMeta; onBranch: (day: number, state: CompanyState, meta: RunMeta) => void; onNewSeason: () => void; onContinue: (config: RunConfig, rulesVersion: string) => void; onHome: () => void; onRevisit: (run: RunInitial) => void }): JSX.Element {
   const run = useRun({ state: initialState, meta: initialMeta });
   const { state, meta } = run;
   const career = careerIdentity(state);
   const pressId = bookedPracticePress(state);
-  const pressBooking = pressId && state.contracts.find(contract => contract.project?.id === pressId);
+  const commissions = pressId ? projectRecords(state) : [];
+  const pressRecord = commissions.find(record => record.id === pressId);
+  const pressBooking = pressRecord?.contract;
   const otherInvitation = pressId && projectFor(state, pressId === 'clem-ten' ? 'mara-regular' : 'clem-ten');
+  const gathering = state.contracts.find(contract => contract.project?.id === 'lantern-night')?.project;
+  let pressOutcome = 'This work earned no gathering contribution.';
+  if (pressRecord?.earned && pressRecord.contribution) {
+    const contribution = contributionLine(castName(pressRecord.contract.castId), pressRecord.contribution, gathering?.approach);
+    if (!gathering) pressOutcome = `This work qualified for a gathering. ${contribution}`;
+    else if (gathering.contributors.includes(pressRecord.id)) pressOutcome = `The gathering plan included this work. ${contribution}`;
+    else pressOutcome = 'This print run finished separately from the booked gathering.';
+  }
   const [continuing, setContinuing] = useState(false);
   const sum = summarize(state);
   const end = useMemo(() => seasonEnding(state), [state]);
@@ -59,6 +78,7 @@ export function EndScreen({ state: initialState, meta: initialMeta, onBranch, on
   // Every missed launch by day and cause, so a broken promise on the end screen can be traced to its morning.
   const misses = Array.from({ length: RULES.days }, (_, d) => missReasons(state, d).map((why) => `${dayLabel(d)}: ${why}`)).flat();
   const reducedMotion = useReducedMotion();
+  const christmas = useChristmas();
   const readOnly = meta.readOnly === true;
   const ghosts = useGhosts(state.config, state.rulesVersion);
   const currentRules = hasStudioRules(state.rulesVersion);
@@ -94,10 +114,19 @@ export function EndScreen({ state: initialState, meta: initialMeta, onBranch, on
   const shownStamps = STAMPS.filter((s) => earned.includes(s.id));
   const clippings = useMemo(() => scrapbook(state), [state]);
   const authored = hasAuthorshipRules(state.rulesVersion);
-  const picture = <div ref={hero} className="end-picture">{authored && (payoff || state.featuredPieceIds?.length) ? <NeighbourhoodWalk state={state} /> : payoff ? <CommissionPayoff payoff={payoff} variant="hero" /> : <EndHero state={state} reducedMotion={reducedMotion} />}</div>;
+  const closingMiss = useMemo(() => {
+    if (!authored || readOnly || run.saved !== 'saved' || meta.branchPromise) return null;
+    const ordinary = new Set(state.contracts.filter(contract => !contract.project).flatMap(contract => contract.jobIds));
+    const last = state.events.findLast(event => event.jobId && ordinary.has(event.jobId) && (event.type === 'missed' || event.type === 'refunded_horizon'));
+    if (!last) return null;
+    const dispatch = closingDispatch(state, last.day).find(entry => entry.outcome === 'missed' || entry.outcome === 'refunded_horizon');
+    return dispatch ? { day: last.day, piece: dispatch.piece } : null;
+  }, [authored, readOnly, run.saved, meta.branchPromise, state]);
+  const fallbackPicture = payoff ? <CommissionPayoff payoff={payoff} variant="hero" /> : <EndHero state={state} reducedMotion={reducedMotion} />;
+  const picture = <div ref={hero} className="end-picture">{authored ? <NeighbourhoodWalk state={state} fallback={fallbackPicture} christmas={christmas} /> : fallbackPicture}</div>;
 
   return (
-    <main className="end" id="main">
+    <main className="end" id="main" data-christmas={christmas || undefined}>
       {initialMeta.readOnly && !readOnly && <p className="banner" role="status">Copy saved in this browser. You can find this season on the street map.</p>}
       {!run.storageOk && <p className="banner" role="status">This browser could not save your latest moves. Previously saved seasons remain stored. Keep this tab open to retain the moves since the last successful save.</p>}
       {run.saved === 'stale' && <p className="banner" role="status">This season continued in another tab. Moves here are no longer saved; reopen it from the street map.</p>}
@@ -129,6 +158,14 @@ export function EndScreen({ state: initialState, meta: initialMeta, onBranch, on
             {end.title}
           </h1>
           <p className="end-line">{end.line}</p>
+          {christmas && <p className="christmas-story">{sum.delivered ? (payoff?.phase === 'partial' || payoff?.phase === 'failed' ? 'You set the finished sheets aside for the people they belong to. The Christmas lights stay on as you lock up.' : 'You turn off the press. After the last sheet, you leave the lamp on in the studio window.') : 'The press goes quiet. For now the Christmas window holds a lamp and an empty frame.'}</p>}
+          {pressId && pressRecord && otherInvitation && <section className="end-press-result" aria-label="Result of the shared press choice">
+            <h2>{pressRecord.artifact}</h2>
+            <p>{pressRecord.delivered} of {pressRecord.promised} {pressRecord.promised === 1 ? 'print' : 'prints'} delivered. {castName(otherInvitation.castId)} had no press booking this season.</p>
+            <p>{pressOutcome}</p>
+            <CommissionRevisit state={state} meta={meta} bookingId={pressId} alternative={`${castName(otherInvitation.castId)}’s press booking`} onRevisit={onRevisit} onEarlier={tryBranch} />
+          </section>}
+          {closingMiss && !pressRecord && <PromiseRevisit state={state} piece={closingMiss.piece} day={closingMiss.day} meta={meta} onRevisit={onRevisit} />}
           {currentRules && <p className="small end-balance">Closing cash: {sum.cash.toLocaleString('en-GB')} cr. {sum.delivered} launches delivered; {sum.missed + sum.refundedAtClose} missed or refunded.</p>}
           {currentRules && development && development.completed > 0 && <p className="small end-development">{MENTORING[development.kind].name} led to {development.completed} completed {development.completed === 1 ? 'task' : 'tasks'} using Noor’s new specialism. She is still part of the studio.</p>}
           <details className="end-challenge" open={!currentRules}>
@@ -183,6 +220,14 @@ export function EndScreen({ state: initialState, meta: initialMeta, onBranch, on
         {authored && picture}
       </header>
 
+      <FoyerVisit state={state}><FoyerRevisit run={run} onRevisit={onRevisit} /></FoyerVisit>
+      {meta.branchCommission?.projectId === 'lantern-night' && meta.parentId && <GatheringComparison state={state} parentId={meta.parentId} commandCount={meta.branchCommission.commandCount} />}
+      {gathering && <section className="end-gathering-replay" aria-labelledby="gathering-replay-h">
+        <h2 id="gathering-replay-h">Revisit the gathering choice</h2>
+        <CommissionRevisit state={state} meta={meta} bookingId="lantern-night" alternative={gathering.approach === 'trail' ? 'the courtyard' : 'the trail'} onRevisit={onRevisit} onEarlier={tryBranch} />
+      </section>}
+      {meta.parentId && meta.branchPromise && <PromiseComparison state={state} target={meta.branchPromise} parentId={meta.parentId} />}
+      {closingMiss && pressRecord && <PromiseRevisit state={state} piece={closingMiss.piece} day={closingMiss.day} meta={meta} onRevisit={onRevisit} />}
       <CareerProgress state={state} />
       {regulars.length > 0 && (
         <section className="end-regulars" aria-labelledby="reg-h">
@@ -254,7 +299,6 @@ export function EndScreen({ state: initialState, meta: initialMeta, onBranch, on
           What if?
         </h2>
         <p className="muted small">Go back to any morning and try something else. {readOnly ? 'Their season stays as it was; yours starts from that morning.' : 'This season stays saved; the new one is a branch.'}</p>
-        {pressBooking && otherInvitation && <p>{castName(pressBooking.castId)} booked the long print run on {dayLabel(pressBooking.acceptedDay)}. To try {castName(otherInvitation.castId)}’s commission, branch from {dayLabel(Math.min(pressBooking.acceptedDay, otherInvitation.closes))} or earlier. Pick an earlier morning if you need to earn the invitation.</p>}
         <ol className="rewind-days">
           {events.map((ev, d) => (
             <li key={d}>

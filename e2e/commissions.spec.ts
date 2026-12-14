@@ -146,6 +146,46 @@ test('the actual Day 8 ordinary news visitor can book the same studio capacity a
   expect(await saved(page)).toEqual([...commands, { type: 'reserve', requestId: request.id, startsInDays: 1 }]);
 });
 
+for (const [width, height] of [[320, 844], [382, 580]] as const) test(`commission approval stays clear of the dock during a text resize and while focused at ${width}`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await load(page, opening);
+  await page.locator('.project-notice').click();
+  await page.getByRole('button', { name: /Give the new band the wall/ }).click();
+  await page.getByRole('button', { name: 'Review this proof', exact: true }).click();
+  const book = page.getByRole('button', { name: 'Approve proof & book', exact: true });
+  const gaps = await book.evaluate(async button => {
+    const dock = document.querySelector('.workspace-dock')!;
+    const gap = () => Math.min(innerHeight, dock.getBoundingClientRect().top) - button.getBoundingClientRect().bottom;
+    const settle = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await document.fonts.ready;
+    await settle();
+    // Keyboard focus can land before the dock's ResizeObserver has run.
+    document.documentElement.style.fontSize = '200%';
+    button.focus();
+    const immediate = gap();
+    await settle();
+    const resized = gap();
+    document.documentElement.style.fontSize = '';
+    await settle();
+    document.documentElement.style.fontSize = '200%';
+    await settle();
+    return { immediate, resized, held: gap() };
+  });
+  expect(gaps.immediate).toBeGreaterThanOrEqual(0);
+  expect(gaps.resized).toBeGreaterThanOrEqual(0);
+  expect(gaps.held).toBeGreaterThanOrEqual(0);
+  await expect(book).toBeFocused();
+  await expect(book).toBeInViewport({ ratio: 1 });
+  expect(await book.evaluate(button => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })).toBe(true);
+  expect(await saved(page)).toEqual(opening);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.project-receipt')).toBeFocused();
+  expect(await saved(page)).toEqual([...opening, expect.objectContaining({ type: 'acceptProject', projectId: 'clem-ten', approach: 'new-band' })]);
+});
+
 test('the night quote names earned contributions and keeps booking reachable at 320 and large text', async ({ page }, info) => {
   await page.setViewportSize({ width: 320, height: 844 });
   const commands = authoredCommands(ordinaryNews.config, [...ordinaryNews.commands, ...ordinaryNews.nightQuoteContinuation] as Command[]);
