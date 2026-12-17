@@ -624,8 +624,8 @@
     },
     {
       "path": "e2e/replay-recovery.spec.ts",
-      "bytes": 11910,
-      "sha256": "6c24ffb07568ce24b3fa051f6bd36050ba196cb4459c84c246d2d4b5912a0325"
+      "bytes": 12941,
+      "sha256": "63ce23e081aa7d5ca9b0787a28273d70b1588ced8a4f9311fde9db3d490a730a"
     },
     {
       "path": "e2e/resilience.spec.ts",
@@ -834,8 +834,8 @@
     },
     {
       "path": "src/App.tsx",
-      "bytes": 16689,
-      "sha256": "2c470e8fd22de9ba817cccdcb4d04d38dcd3e13cc67742829b17ba9e3ca97b84"
+      "bytes": 16975,
+      "sha256": "87ee53c2ca0358efe16df659882b66272703ca0f9eb56318f8e0c6a5aa64816a"
     },
     {
       "path": "src/ai/bridge.test.ts",
@@ -3298,5 +3298,5 @@
       "sha256": "c60d98238105ca8644a9b2a30cecf9cbf24b7ec6a618c65b16225183b61e4947"
     }
   ],
-  "sourceSha256": "8a7ec5189041c5424b2e03e1121cfd90a97a978b3cc8f4d43b2f6ebe8c695957"
+  "sourceSha256": "7f24668f11afe58fe206286afb58113e2eeb68baf0b4f94e919baaa032d21a07"
 }

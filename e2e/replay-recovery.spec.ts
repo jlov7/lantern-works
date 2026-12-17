@@ -185,3 +185,24 @@ test('failed recovery leaves the replay unsaved and can retry without losing its
   expect(stored.find(save => save.id === original.id)).toEqual(original);
   expect(stored.find(save => save.id !== original.id)!.commands).toEqual([{ type: 'decline', requestId: state.requests[0]!.id }]);
 });
+
+for (const fromPoster of [true, false]) {
+  test(fromPoster ? 'one Back returns a poster replay to the chosen print' : 'a normal shared replay still goes Back to the title', async ({ page }) => {
+    const replay = await encodeShare({ scenarioId: 'main-street', seed: 'poster' }, [], 'Poster preview', RULES.version);
+    const poster = '/poster#musicians';
+    await page.route('**/poster', route => route.fulfill({
+      contentType: 'text/html',
+      body: `<a rel="noreferrer" href="/${fromPoster ? '?from=poster' : ''}#s=${replay}">Play from this morning</a>`,
+    }));
+    await page.goto(poster);
+    await page.getByRole('link').click();
+    await expect(page.getByRole('status').filter({ hasText: 'Replay preview.' })).toBeVisible();
+    await page.goBack();
+    if (fromPoster) {
+      await expect(page).toHaveURL(poster);
+      await expect(page.getByRole('link')).toBeVisible();
+    } else {
+      await expect(page.getByRole('heading', { name: 'Make something for your neighbours.' })).toBeVisible();
+    }
+  });
+}
