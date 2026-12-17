@@ -25,7 +25,7 @@ const loadEnd = () => import('./ui/EndScreen').then((m) => (endModule = m));
 /** Bumped on every navigation, so an end screen that finishes loading after the player went elsewhere is dropped. */
 let navSeq = 0;
 
-type Screen = { kind: 'title'; notice: string | null } | { kind: 'first-order'; promiseStory: boolean } | { kind: 'resuming'; run: SavedRun; fullStudio?: true } | { kind: 'game'; run: RunInitial } | { kind: 'end'; state: CompanyState; meta: RunMeta };
+type Screen = { kind: 'title'; notice: string | null } | { kind: 'first-order'; promiseStory: boolean } | { kind: 'resuming'; run: SavedRun; fullStudio?: true } | { kind: 'game'; run: RunInitial; fromPoster?: boolean } | { kind: 'end'; state: CompanyState; meta: RunMeta };
 
 function inFoyer(run: RunInitial): boolean {
   return run.state.config.opening === 'spare-chair' && !run.meta.fullStudio && run.state.day <= 2 && !run.state.call && !run.state.finished;
@@ -33,6 +33,7 @@ function inFoyer(run: RunInitial): boolean {
 
 function clearHash(): void {
   const url = new URL(location.href);
+  if (url.searchParams.get('from') === 'poster') url.searchParams.delete('from');
   url.hash = '';
   history.replaceState(history.state, '', url.href);
 }
@@ -131,6 +132,7 @@ function SeasonApp(): JSX.Element | null {
       const seq = navSeq;
       if (h.startsWith('#s=') || h.startsWith('#start=')) {
         const challenge = h.startsWith('#start=');
+        const fromPoster = !event && new URLSearchParams(location.search).get('from') === 'poster';
         void decodeShare(h.slice(challenge ? 7 : 3))
           .then((r) => {
             if (!mounted.current || seq !== navSeq) return;
@@ -141,7 +143,7 @@ function SeasonApp(): JSX.Element | null {
               return setScreen({ kind: 'game', run: startRun(r.payload.config, `Challenge: ${r.payload.name ?? 'a studio'}`, r.payload.rules) });
             }
             const meta: RunMeta = { id: `shared-${Date.now()}`, label: `Shared: ${r.payload.name ?? 'a season'}`, readOnly: true };
-            setScreen(r.state.finished ? { kind: 'end', state: r.state, meta } : { kind: 'game', run: { state: r.state, meta } });
+            setScreen(r.state.finished ? { kind: 'end', state: r.state, meta } : { kind: 'game', run: { state: r.state, meta }, fromPoster });
           })
           .catch(() => {
             if (!mounted.current || seq !== navSeq) return;
@@ -234,17 +236,18 @@ function SeasonApp(): JSX.Element | null {
     };
   }, [screen, setScreen]);
 
-  // Back returns to the title instead of leaving the game; successfully saved moves remain available.
-  // Entering a run from the title pushes one history entry; moving between run screens replaces it.
+  // A poster replay already has a starting point in the previous document.
+  // For ordinary runs, keep one entry above the title so Back returns there.
+  const fromPoster = screen.kind === 'game' && screen.fromPoster;
   const kind = screen.kind;
   const prevKind = useRef<Screen['kind']>('title');
   useEffect(() => {
     const was = prevKind.current;
     prevKind.current = kind;
-    if (kind === 'title' || kind === 'first-order' || kind === was) return;
+    if (kind === 'title' || kind === 'first-order' || kind === was || fromPoster) return;
     if (was === 'title' || was === 'first-order') history.pushState({ lantern: kind }, '');
-    else history.replaceState({ lantern: kind }, '');
-  }, [kind]);
+    else if (history.state?.lantern) history.replaceState({ lantern: kind }, '');
+  }, [kind, fromPoster]);
   useEffect(() => {
     const onPop = () => setScreen({ kind: 'title', notice: null });
     window.addEventListener('popstate', onPop);
