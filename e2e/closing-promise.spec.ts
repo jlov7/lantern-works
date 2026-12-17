@@ -334,6 +334,7 @@ for (const acceptRepair of [true, false]) {
     await expect(missed).toContainText('Oscar is due back on Day 7');
     await expect(missed.locator('.campaign-art')).toHaveCount(0);
     await tomorrow.press('Enter');
+    await expect(page.locator('#window-h')).toBeFocused();
     await workDay(6);
     await tomorrow.press('Enter');
 
@@ -360,6 +361,7 @@ for (const acceptRepair of [true, false]) {
     await workDay(7);
     await expect(closing.locator('[data-outcome="repaired"]')).toHaveCount(0);
     await tomorrow.press('Enter');
+    await expect(page.locator('#window-h')).toBeFocused();
     await workDay(8);
 
     const repair = closing.locator('[data-outcome="repaired"]');

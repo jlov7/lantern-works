@@ -194,8 +194,8 @@
     },
     {
       "path": "e2e/closing-promise.spec.ts",
-      "bytes": 26415,
-      "sha256": "267efb5554d7580f542836649861c4a608ecd2ec7de79fef3b0d70296b37760e"
+      "bytes": 26533,
+      "sha256": "6a8c975f1df6a9c8c836127faf4eb4b49f5531b46464ec8a05da36eeac047bd9"
     },
     {
       "path": "e2e/commission-conversation.spec.ts",
@@ -3298,5 +3298,5 @@
       "sha256": "c60d98238105ca8644a9b2a30cecf9cbf24b7ec6a618c65b16225183b61e4947"
     }
   ],
-  "sourceSha256": "7f24668f11afe58fe206286afb58113e2eeb68baf0b4f94e919baaa032d21a07"
+  "sourceSha256": "dea1383f18643f92f66ea4777c41624755ff902332f7a776694346b7a7b9648b"
 }
